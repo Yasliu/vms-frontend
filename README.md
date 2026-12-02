@@ -59,11 +59,27 @@ flutter build web --dart-define-from-file=config/prod.json
 |---|---|
 | `lib/core/config` | `AppConfig` (build-time settings) |
 | `lib/core/network` | `ApiClient` (the only HTTP code) and `ApiException` |
-| `lib/data` | `VehicleRepository` interface + `ApiVehicleRepository` (endpoints and JSON mapping) |
-| `lib/models` | `Vehicle`, `VehicleInput`, `VehicleStatus` |
+| `lib/data` | A repository interface + `Api…Repository` per resource (endpoints and JSON mapping), and the error mappers |
+| `lib/models` | `Vehicle` and friends; `models/fleet` holds drivers, documents, maintenance, assignments, expiry items and the dashboard |
 | `lib/features/vehicles` | `VehicleController` (loading/ready/failed state), screens, widgets |
+| `lib/features/fleet` | The fleet screens, dialogs and controllers (see below) |
+| `lib/core/format`, `lib/core/widgets` | Date helpers; shared loading/empty/error views and status pills |
 
-Screens call `VehicleController`; they never see URLs, JSON or status codes.
+Screens call controllers or repositories; they never see URLs, JSON or status codes.
+
+## Fleet management
+
+The sidebar (a drawer on phones, an icon rail on tablets) has: **Dashboard** (where the app opens), **Vehicles**, **Register vehicle**, **Drivers**, **Assignments**, **Maintenance**, **Documents** and **Expiries**.
+
+- **Dashboard:** fleet counts (total, available, in use, active drivers), a *Needs attention* block (expired and expiring documents and licences, overdue and in-progress maintenance), last-30-days work and cost, the most urgent expiries, the next scheduled jobs and vehicles by type. Cards open the matching list already filtered.
+- **Vehicles:** server-side search and filters; *Details* (or tapping a row) opens the vehicle page with its current driver, **Documents**, **Maintenance** and **Assignment history** tabs, and *Assign driver* / *End assignment*.
+- **Drivers:** search by name, licence, phone or email; filter by status, licence state and whether they have a vehicle; add, edit, delete.
+- **Documents:** registration, insurance, road tax and so on, with issue and expiry dates shown as "Expires in 9 days" / "Expired 3 days ago"; filter by type and expiry state. Records only: **files are not uploaded**.
+- **Maintenance:** schedule, start, complete or cancel work with cost and odometer; overdue jobs are flagged. Starting work puts the vehicle under maintenance on the server, and finishing it returns the vehicle to active, so the app re-reads the vehicle list after every change.
+- **Assignments:** assign only offers vehicles and drivers that can actually be assigned (active, no current assignment, valid licence). History is kept after an assignment ends.
+- **Expiries:** documents and licences together, most urgent first, with a look-ahead window.
+
+Lists are paged and filtered on the server (`PagedController`); search waits for a pause in typing, and a slow answer to an old search can never replace a newer one. Server rule failures (HTTP 422, for example "AB 12345 is currently driven by Rahim Uddin. End the assignment first.") are shown as the server wrote them; field errors are shown on the field (`data/fleet_error_mapper.dart`). Deleting a vehicle also removes its documents, maintenance and assignment history, and the confirmation says so.
 
 ## Authentication
 
@@ -109,11 +125,14 @@ List states are consistent: loading card, empty state, error card with *Try agai
 
 ## Backend contract used
 
-`/api/v1/vehicles` (bearer token required) — `GET` (paged, the app reads every page), `POST`, `PUT /{id}`, `DELETE /{id}`. Fields: `id`, `vehicleNumber`, `company`, `type`, `brand`, `model`, `status` (`ACTIVE`, `INACTIVE`, `UNDER_MAINTENANCE`). Errors are `application/problem+json`; a duplicate vehicle number (409) is shown on the vehicle-number field.
+All of these need the bearer token. Fleet endpoints, rules and statuses are documented in the backend's `docs/FLEET_API.md`: `/api/v1/drivers`, `/documents`, `/maintenance`, `/assignments` (`POST /{id}/end`), `GET /api/v1/dashboard` and `GET /api/v1/expiries`.
 
-The list loads all vehicles (100 per request) and filters/searches in the app. For very large fleets, switch to the API's `status`, `q`, `page` and `size` parameters.
+`/api/v1/vehicles` — `GET` (paged, the app reads every page), `POST`, `PUT /{id}`, `DELETE /{id}`. Fields: `id`, `vehicleNumber`, `company`, `type`, `brand`, `model`, `status` (`ACTIVE`, `INACTIVE`, `UNDER_MAINTENANCE`). Errors are `application/problem+json`; a duplicate vehicle number (409) is shown on the vehicle-number field.
+
+The vehicle list loads all vehicles (100 per request) and filters/searches in the app; the fleet lists use the API's own `q`, filter, `page` and `size` parameters.
 
 ## Not done yet
 
+- Uploading the files behind vehicle documents (the backend stores metadata and expiry dates only).
 - Staying signed in across reloads (would need a refresh-token flow with an HttpOnly cookie on the backend).
 - Roles in the UI: the token carries a `roles` claim, but every signed-in user is currently an admin.
