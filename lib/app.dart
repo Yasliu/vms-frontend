@@ -6,12 +6,18 @@ import 'core/network/api_client.dart';
 import 'core/routing/app_router.dart';
 import 'core/routing/app_routes.dart';
 import 'core/theme/app_theme.dart';
+import 'data/api_assignment_repository.dart';
 import 'data/api_auth_repository.dart';
+import 'data/api_dashboard_repository.dart';
+import 'data/api_document_repository.dart';
+import 'data/api_driver_repository.dart';
+import 'data/api_maintenance_repository.dart';
 import 'data/api_vehicle_repository.dart';
 import 'data/auth_repository.dart';
 import 'data/vehicle_repository.dart';
 import 'features/auth/session_controller.dart';
 import 'features/auth/session_scope.dart';
+import 'features/fleet/fleet_services.dart';
 import 'features/vehicles/vehicle_controller.dart';
 import 'features/vehicles/vehicle_scope.dart';
 
@@ -22,12 +28,14 @@ class VmsApp extends StatefulWidget {
     super.key,
     this.repository,
     this.authRepository,
+    this.fleet,
     this.config,
     this.httpClient,
   });
 
   final VehicleRepository? repository;
   final AuthRepository? authRepository;
+  final FleetServices? fleet;
   final AppConfig? config;
 
   /// Replaces the network transport (tests); the real app leaves this null.
@@ -40,6 +48,7 @@ class VmsApp extends StatefulWidget {
 class _VmsAppState extends State<VmsApp> {
   ApiClient? _apiClient;
   late final SessionController _session;
+  late final FleetServices _fleet;
   late final VehicleController _vehicles;
 
   @override
@@ -47,8 +56,9 @@ class _VmsAppState extends State<VmsApp> {
     super.initState();
     var vehicleRepository = widget.repository;
     var authRepository = widget.authRepository;
+    var fleet = widget.fleet;
 
-    if (vehicleRepository == null || authRepository == null) {
+    if (vehicleRepository == null || authRepository == null || fleet == null) {
       final config = widget.config ?? AppConfig.fromEnvironment();
       // The client reads the token from the session and reports rejected
       // tokens back to it; the closures are only called after _session exists.
@@ -62,7 +72,16 @@ class _VmsAppState extends State<VmsApp> {
       _apiClient = client;
       vehicleRepository ??= ApiVehicleRepository(client);
       authRepository ??= ApiAuthRepository(client);
+      fleet ??= FleetServices(
+        drivers: ApiDriverRepository(client),
+        documents: ApiDocumentRepository(client),
+        maintenance: ApiMaintenanceRepository(client),
+        assignments: ApiAssignmentRepository(client),
+        dashboard: ApiDashboardRepository(client),
+        vehicles: vehicleRepository,
+      );
     }
+    _fleet = fleet;
 
     _session = SessionController(authRepository);
     _vehicles = VehicleController(vehicleRepository);
@@ -87,14 +106,17 @@ class _VmsAppState extends State<VmsApp> {
   Widget build(BuildContext context) {
     return SessionScope(
       controller: _session,
-      child: VehicleScope(
-        controller: _vehicles,
-        child: MaterialApp(
-          title: 'VMS Admin',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.light,
-          initialRoute: AppRoutes.login,
-          onGenerateRoute: AppRouter.onGenerateRootRoute,
+      child: FleetScope(
+        services: _fleet,
+        child: VehicleScope(
+          controller: _vehicles,
+          child: MaterialApp(
+            title: 'VMS Admin',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            initialRoute: AppRoutes.login,
+            onGenerateRoute: AppRouter.onGenerateRootRoute,
+          ),
         ),
       ),
     );

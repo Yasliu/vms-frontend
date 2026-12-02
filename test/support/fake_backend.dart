@@ -23,6 +23,10 @@ class FakeBackend {
   /// When true, sign-up answers "not available right now".
   bool signUpDisabled = false;
 
+  Iterable<http.Request> get fleetRequests => requests.where(
+    (r) =>
+        r.url.path == '/api/v1/dashboard' || r.url.path == '/api/v1/expiries',
+  );
   Iterable<http.Request> get vehicleRequests =>
       requests.where((r) => r.url.path.startsWith('/api/v1/vehicles'));
   Iterable<http.Request> get registerRequests =>
@@ -131,8 +135,60 @@ class FakeBackend {
       }
       return http.Response('', 204);
     }
+    if (request.url.path == '/api/v1/dashboard' ||
+        request.url.path == '/api/v1/expiries') {
+      if (request.headers['Authorization'] != 'Bearer $token') {
+        return _problem(
+          401,
+          'Unauthorized',
+          'Authentication is required to access this resource.',
+        );
+      }
+      if (tokensExpired) {
+        return _problem(
+          401,
+          'Unauthorized',
+          'Your session has expired. Please sign in again.',
+        );
+      }
+      return request.url.path == '/api/v1/expiries'
+          ? _json([])
+          : _json(_emptyDashboard);
+    }
     return http.Response('', 404);
   }
+
+  static const _emptyDashboard = {
+    'vehicles': {
+      'total': 0,
+      'active': 0,
+      'inactive': 0,
+      'underMaintenance': 0,
+      'assigned': 0,
+      'available': 0,
+    },
+    'drivers': {
+      'total': 0,
+      'active': 0,
+      'onLeave': 0,
+      'inactive': 0,
+      'assigned': 0,
+      'available': 0,
+    },
+    'documents': {'total': 0, 'expired': 0, 'expiringSoon': 0},
+    'licenses': {'expired': 0, 'expiringSoon': 0},
+    'maintenance': {
+      'scheduled': 0,
+      'inProgress': 0,
+      'overdue': 0,
+      'completedLast30Days': 0,
+      'costLast30Days': 0,
+    },
+    'expiryWarningDays': 30,
+    'vehiclesByType': <String, Object?>{},
+    'upcomingExpiries': <Object?>[],
+    'upcomingMaintenance': <Object?>[],
+  };
 
   static http.Response _json(Object body) => http.Response(
     jsonEncode(body),

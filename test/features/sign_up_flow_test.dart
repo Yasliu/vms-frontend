@@ -129,6 +129,7 @@ void main() {
         await submit(tester);
 
         expect(find.text('Create your account'), findsNothing);
+        await goTo(tester, 'Vehicles');
         expect(
           find.text('AB 12345'),
           findsOneWidget,
@@ -191,6 +192,7 @@ void main() {
         );
 
         await submit(tester);
+        await goTo(tester, 'Vehicles');
         expect(find.text('AB 12345'), findsOneWidget);
       },
     );
@@ -262,6 +264,7 @@ void main() {
 
         backend.down = false;
         await submit(tester);
+        await goTo(tester, 'Vehicles');
         expect(
           find.text('AB 12345'),
           findsOneWidget,

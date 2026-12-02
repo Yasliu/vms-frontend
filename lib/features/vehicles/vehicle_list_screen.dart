@@ -87,7 +87,8 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
         title: const Text('Delete this vehicle?'),
         content: Text(
           '${vehicle.vehicleNumber} · ${vehicle.displayName} will be '
-          'removed from the vehicle list.',
+          'removed from the vehicle list, together with its documents, '
+          'maintenance records and assignment history.',
         ),
         actionsPadding: const EdgeInsets.fromLTRB(
           AppSpacing.lg,
@@ -153,6 +154,11 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
         });
       }
     }
+  }
+
+  void _open(Vehicle vehicle) {
+    Navigator.of(context)
+        .pushNamed(AppRoutes.vehicleDetail, arguments: vehicle);
   }
 
   void _edit(Vehicle vehicle) {
@@ -231,6 +237,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                 deleting: _deleting,
                 animateIn: _initialized,
                 hasVehicles: current.isNotEmpty,
+                onOpen: _open,
                 onEdit: _edit,
                 onDelete: _confirmDelete,
                 onClearFilters: _clearFilters,
@@ -764,7 +771,7 @@ _TableLayout _layoutFor(double width) {
 }
 
 double _actionsWidth(_TableLayout layout) =>
-    layout == _TableLayout.full ? 200 : 96;
+    layout == _TableLayout.full ? 300 : 144;
 
 class _VehicleTable extends StatelessWidget {
   const _VehicleTable({
@@ -773,6 +780,7 @@ class _VehicleTable extends StatelessWidget {
     required this.deleting,
     required this.animateIn,
     required this.hasVehicles,
+    required this.onOpen,
     required this.onEdit,
     required this.onDelete,
     required this.onClearFilters,
@@ -784,6 +792,7 @@ class _VehicleTable extends StatelessWidget {
   final Set<int> deleting;
   final bool animateIn;
   final bool hasVehicles;
+  final ValueChanged<Vehicle> onOpen;
   final ValueChanged<Vehicle> onEdit;
   final ValueChanged<Vehicle> onDelete;
   final VoidCallback onClearFilters;
@@ -826,6 +835,7 @@ class _VehicleTable extends StatelessWidget {
                         vehicle: vehicle,
                         layout: layout,
                         busy: deleting.contains(vehicle.id),
+                        onOpen: () => onOpen(vehicle),
                         onEdit: () => onEdit(vehicle),
                         onDelete: () => onDelete(vehicle),
                       ),
@@ -920,6 +930,7 @@ class _VehicleRow extends StatefulWidget {
     required this.vehicle,
     required this.layout,
     required this.busy,
+    required this.onOpen,
     required this.onEdit,
     required this.onDelete,
   });
@@ -929,6 +940,7 @@ class _VehicleRow extends StatefulWidget {
 
   /// A delete request for this row is in flight.
   final bool busy;
+  final VoidCallback onOpen;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -991,15 +1003,21 @@ class _VehicleRowState extends State<_VehicleRow> {
         ),
       );
     } else if (layout == _TableLayout.full || layout == _TableLayout.compact) {
-      actions = Row(
-        mainAxisSize: MainAxisSize.min,
+      // A Wrap, not a Row: on a phone three labelled buttons do not fit on one line.
+      actions = Wrap(
+        alignment: WrapAlignment.end,
+        spacing: AppSpacing.xs,
         children: [
+          TextButton.icon(
+            onPressed: widget.onOpen,
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: const Text('Details'),
+          ),
           TextButton.icon(
             onPressed: widget.onEdit,
             icon: const Icon(Icons.edit_outlined, size: 18),
             label: const Text('Edit'),
           ),
-          const SizedBox(width: AppSpacing.xs),
           TextButton.icon(
             onPressed: widget.onDelete,
             style: TextButton.styleFrom(foregroundColor: scheme.error),
@@ -1012,6 +1030,11 @@ class _VehicleRowState extends State<_VehicleRow> {
       actions = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          IconButton(
+            tooltip: 'Details of ${v.vehicleNumber}',
+            onPressed: widget.onOpen,
+            icon: const Icon(Icons.open_in_new),
+          ),
           IconButton(
             tooltip: 'Edit ${v.vehicleNumber}',
             onPressed: widget.onEdit,
@@ -1126,7 +1149,7 @@ class _VehicleRowState extends State<_VehicleRow> {
           '${v.vehicleNumber}, ${v.displayName}, ${v.type}, '
           '${v.company}, status ${v.status.label}',
       child: InkWell(
-        onTap: widget.busy ? null : widget.onEdit,
+        onTap: widget.busy ? null : widget.onOpen,
         onHover: (value) => setState(() => _hovered = value),
         child: Container(
           decoration: BoxDecoration(

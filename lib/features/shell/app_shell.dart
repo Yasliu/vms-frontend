@@ -19,7 +19,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   final _navigatorKey = GlobalKey<NavigatorState>();
-  final _currentRoute = ValueNotifier<String>(AppRoutes.vehicles);
+  final _currentRoute = ValueNotifier<String>(AppRoutes.dashboard);
   late final _RouteObserver _observer = _RouteObserver(_currentRoute);
 
   @override
@@ -30,16 +30,20 @@ class _AppShellState extends State<AppShell> {
 
   NavigatorState get _navigator => _navigatorKey.currentState!;
 
-  void _goToVehicles() {
-    _navigator.popUntil((route) => route.isFirst);
-  }
-
-  void _goToNewVehicle() {
-    if (_currentRoute.value == AppRoutes.vehicleNew) return;
-    _navigator.pushNamedAndRemoveUntil(
-      AppRoutes.vehicleNew,
-      (route) => route.isFirst,
-    );
+  /// Shows [route] as the only screen on top of the dashboard. Going to the
+  /// section you are already in does nothing.
+  void _goTo(String route) {
+    if (_currentRoute.value == route) return;
+    if (route == AppRoutes.dashboard) {
+      _navigator.popUntil((r) => r.isFirst);
+    } else if (route == AppRoutes.vehicleNew) {
+      // The form opens on top of the vehicle list, so saving or cancelling
+      // returns there rather than to the dashboard.
+      _navigator.pushNamedAndRemoveUntil(AppRoutes.vehicles, (r) => r.isFirst);
+      _navigator.pushNamed(route);
+    } else {
+      _navigator.pushNamedAndRemoveUntil(route, (r) => r.isFirst);
+    }
   }
 
   // Ending the session is enough: AuthGuard sends the user to the sign-in screen.
@@ -51,13 +55,9 @@ class _AppShellState extends State<AppShell> {
       builder: (context, route, _) => _Sidebar(
         currentRoute: route,
         collapsed: collapsed,
-        onVehicles: () {
+        onNavigate: (target) {
           beforeNavigate?.call();
-          _goToVehicles();
-        },
-        onNewVehicle: () {
-          beforeNavigate?.call();
-          _goToNewVehicle();
+          _goTo(target);
         },
         onLogout: () {
           beforeNavigate?.call();
@@ -120,7 +120,7 @@ class _AppShellState extends State<AppShell> {
                 constraints: const BoxConstraints(maxWidth: 1240),
                 child: Navigator(
                   key: _navigatorKey,
-                  initialRoute: AppRoutes.vehicles,
+                  initialRoute: AppRoutes.dashboard,
                   observers: [_observer],
                   onGenerateRoute: AppRouter.onGenerateInnerRoute,
                 ),
@@ -160,19 +160,45 @@ class _RouteObserver extends NavigatorObserver {
       _update(newRoute);
 }
 
+/// One entry in the sidebar. [matches] lists every route that belongs to the
+/// section, so the entry stays highlighted on its sub-pages.
+class _NavEntry {
+  const _NavEntry(this.icon, this.label, this.route, [this.matches = const []]);
+
+  final IconData icon;
+  final String label;
+  final String route;
+  final List<String> matches;
+
+  bool isSelected(String current) =>
+      current == route || matches.contains(current);
+}
+
+const _navEntries = [
+  _NavEntry(Icons.space_dashboard_outlined, 'Dashboard', AppRoutes.dashboard),
+  _NavEntry(Icons.directions_car_outlined, 'Vehicles', AppRoutes.vehicles, [
+    AppRoutes.vehicleEdit,
+    AppRoutes.vehicleDetail,
+  ]),
+  _NavEntry(Icons.add_circle_outline, 'Register vehicle', AppRoutes.vehicleNew),
+  _NavEntry(Icons.badge_outlined, 'Drivers', AppRoutes.drivers),
+  _NavEntry(Icons.link, 'Assignments', AppRoutes.assignments),
+  _NavEntry(Icons.build_outlined, 'Maintenance', AppRoutes.maintenance),
+  _NavEntry(Icons.description_outlined, 'Documents', AppRoutes.documents),
+  _NavEntry(Icons.event_busy_outlined, 'Expiries', AppRoutes.expiries),
+];
+
 class _Sidebar extends StatelessWidget {
   const _Sidebar({
     required this.currentRoute,
     required this.collapsed,
-    required this.onVehicles,
-    required this.onNewVehicle,
+    required this.onNavigate,
     required this.onLogout,
   });
 
   final String currentRoute;
   final bool collapsed;
-  final VoidCallback onVehicles;
-  final VoidCallback onNewVehicle;
+  final ValueChanged<String> onNavigate;
   final VoidCallback onLogout;
 
   @override
@@ -201,23 +227,24 @@ class _Sidebar extends StatelessWidget {
             child: _BrandMark(collapsed: collapsed),
           ),
           const SizedBox(height: AppSpacing.xl),
-          _NavItem(
-            icon: Icons.directions_car_outlined,
-            label: 'Vehicles',
-            collapsed: collapsed,
-            selected:
-                currentRoute == AppRoutes.vehicles ||
-                currentRoute == AppRoutes.vehicleEdit,
-            onTap: onVehicles,
+          // Scrolls on short screens so the account area below never overflows.
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final entry in _navEntries)
+                    _NavItem(
+                      icon: entry.icon,
+                      label: entry.label,
+                      collapsed: collapsed,
+                      selected: entry.isSelected(currentRoute),
+                      onTap: () => onNavigate(entry.route),
+                    ),
+                ],
+              ),
+            ),
           ),
-          _NavItem(
-            icon: Icons.add_circle_outline,
-            label: 'Register vehicle',
-            collapsed: collapsed,
-            selected: currentRoute == AppRoutes.vehicleNew,
-            onTap: onNewVehicle,
-          ),
-          const Spacer(),
           Padding(
             padding: EdgeInsets.symmetric(
               horizontal: collapsed ? 0 : AppSpacing.sm + 4,

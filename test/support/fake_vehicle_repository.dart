@@ -60,6 +60,14 @@ class FakeVehicleRepository implements VehicleRepository {
     return List.of(vehicles);
   }
 
+  /// Overrides what [fetchAvailable] returns (default: every ACTIVE vehicle).
+  List<Vehicle>? availableOverride;
+
+  @override
+  Future<List<Vehicle>> fetchAvailable() async =>
+      availableOverride ??
+      vehicles.where((v) => v.status == VehicleStatus.active).toList();
+
   @override
   Future<Vehicle> create(VehicleInput input) async {
     if (createError != null) throw createError!;

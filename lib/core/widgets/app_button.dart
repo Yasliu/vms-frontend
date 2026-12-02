@@ -77,7 +77,15 @@ class _AppButtonState extends State<AppButton> {
                     Icon(widget.icon, size: 18),
                     const SizedBox(width: AppSpacing.sm),
                   ],
-                  Text(widget.label),
+                  // Flexible so a long label shrinks with an ellipsis instead of
+                  // overflowing in a narrow dialog.
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ],
               ),
       ),

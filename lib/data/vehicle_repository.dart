@@ -5,6 +5,9 @@ import '../models/vehicle.dart';
 abstract class VehicleRepository {
   Future<List<Vehicle>> fetchAll();
 
+  /// Active vehicles that do not have a driver yet (candidates for assignment).
+  Future<List<Vehicle>> fetchAvailable();
+
   Future<Vehicle> create(VehicleInput input);
 
   Future<Vehicle> update(int id, VehicleInput input);

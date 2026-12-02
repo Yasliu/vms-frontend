@@ -30,6 +30,7 @@ void main() {
         await signIn(tester);
 
         expect(find.text('Welcome back'), findsNothing);
+        await goTo(tester, 'Vehicles');
         expect(find.text('AB 12345'), findsOneWidget);
         expect(
           find.text(validEmail),
@@ -52,6 +53,7 @@ void main() {
 
       await signIn(tester, email: '  ADMIN@Example.com ');
 
+      await goTo(tester, 'Vehicles');
       expect(find.text('AB 12345'), findsOneWidget);
     });
 
@@ -101,6 +103,7 @@ void main() {
       await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle(const Duration(seconds: 2));
 
+      await goTo(tester, 'Vehicles');
       expect(find.text('AB 12345'), findsOneWidget);
     });
 
@@ -174,6 +177,7 @@ void main() {
       (tester) async {
         final backend = await openAgainstBackend(tester);
         await signIn(tester);
+        await goTo(tester, 'Vehicles');
         expect(find.text('AB 12345'), findsOneWidget);
 
         backend.tokensExpired = true;
@@ -194,6 +198,7 @@ void main() {
     ) async {
       final backend = await openAgainstBackend(tester);
       await signIn(tester);
+      await goTo(tester, 'Vehicles');
       backend.tokensExpired = true;
       await tester.tap(find.byTooltip('Refresh list'));
       await tester.pumpAndSettle(const Duration(seconds: 2));
@@ -201,6 +206,7 @@ void main() {
       backend.tokensExpired = false;
       await signIn(tester);
 
+      await goTo(tester, 'Vehicles');
       expect(find.text('AB 12345'), findsOneWidget);
       expect(find.textContaining('session has expired'), findsNothing);
     });
@@ -220,6 +226,7 @@ void main() {
       expect(find.textContaining('session has expired'), findsNothing);
 
       await signIn(tester);
+      await goTo(tester, 'Vehicles');
       expect(find.text('AB 12345'), findsOneWidget);
       expect(
         backend.vehicleRequests.length,

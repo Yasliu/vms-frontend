@@ -17,6 +17,9 @@ class VehicleErrorMapper {
 
   /// For create and update.
   static ApiException forSave(ApiException e) {
+    // 422 = a business rule the server already explains in plain words, for
+    // example "... is currently driven by Rahim. End the assignment first."
+    if (e.statusCode == 422) return e;
     switch (e.kind) {
       case ApiErrorKind.conflict:
         final number = e.details['vehicleNumber'];

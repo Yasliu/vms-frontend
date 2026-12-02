@@ -10,4 +10,11 @@ class AppRoutes {
   static const vehicles = '/vehicles';
   static const vehicleNew = '/vehicles/new';
   static const vehicleEdit = '/vehicles/edit';
+  static const vehicleDetail = '/vehicles/detail';
+  static const dashboard = '/dashboard';
+  static const drivers = '/drivers';
+  static const assignments = '/assignments';
+  static const maintenance = '/maintenance';
+  static const documents = '/documents';
+  static const expiries = '/expiries';
 }

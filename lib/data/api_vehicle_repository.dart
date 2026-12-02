@@ -21,13 +21,19 @@ class ApiVehicleRepository implements VehicleRepository {
   static const _pageSize = 100;
 
   @override
-  Future<List<Vehicle>> fetchAll() async {
+  Future<List<Vehicle>> fetchAll() => _fetchPages(const {});
+
+  @override
+  Future<List<Vehicle>> fetchAvailable() =>
+      _fetchPages(const {'status': 'ACTIVE', 'assigned': 'false'});
+
+  Future<List<Vehicle>> _fetchPages(Map<String, String> filters) async {
     final vehicles = <Vehicle>[];
     var page = 0;
     while (true) {
       final json = await _api.get(
         _path,
-        query: {'page': '$page', 'size': '$_pageSize'},
+        query: {...filters, 'page': '$page', 'size': '$_pageSize'},
       );
       final map = _asMap(json);
       final content = map['content'];
