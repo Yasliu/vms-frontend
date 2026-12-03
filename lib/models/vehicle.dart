@@ -1,8 +1,8 @@
-/// Mirrors the backend's `VehicleStatus` (ACTIVE, INACTIVE, UNDER_MAINTENANCE).
+/// Mirrors the backend's `VehicleStatus` (ACTIVE, INACTIVE, MAINTENANCE).
 enum VehicleStatus {
   active('Active'),
   inactive('Inactive'),
-  underMaintenance('Under maintenance');
+  maintenance('Maintenance');
 
   const VehicleStatus(this.label);
   final String label;

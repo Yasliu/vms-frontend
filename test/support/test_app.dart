@@ -207,3 +207,18 @@ Future<void> tapTooltip(WidgetTester tester, String tooltip) async {
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
+
+/// Scrolls the page's main list until [finder] is built and on screen (the
+/// lists build rows lazily, so things far down do not exist until scrolled to).
+Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    300,
+    scrollable: find
+        .descendant(
+          of: find.byType(ListView).first,
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+}

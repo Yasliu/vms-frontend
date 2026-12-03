@@ -10,9 +10,11 @@ abstract class DriverRepository {
     bool? assigned,
     int page = 0,
     int size = 20,
+    String? sort,
   });
 
-  /// Active drivers who do not have a vehicle yet.
+  /// Drivers who can be given a vehicle: active, without a vehicle, and with
+  /// a licence that has not expired.
   Future<List<Driver>> fetchAvailable();
 
   Future<Driver> create(DriverInput input);

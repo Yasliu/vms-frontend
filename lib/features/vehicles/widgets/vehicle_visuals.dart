@@ -27,7 +27,7 @@ Color vehicleStatusColor(VehicleStatus status) {
       return AppColors.success;
     case VehicleStatus.inactive:
       return AppColors.neutral;
-    case VehicleStatus.underMaintenance:
+    case VehicleStatus.maintenance:
       return AppColors.warning;
   }
 }

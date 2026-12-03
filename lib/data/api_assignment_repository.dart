@@ -23,6 +23,7 @@ class ApiAssignmentRepository implements AssignmentRepository {
     String? query,
     int page = 0,
     int size = 20,
+    String? sort,
   }) async => readPage(
     await _api.get(
       _path,
@@ -33,6 +34,7 @@ class ApiAssignmentRepository implements AssignmentRepository {
         'q': query?.trim(),
         'page': page,
         'size': size,
+        'sort': sort,
       }),
     ),
     _from,
@@ -48,6 +50,27 @@ class ApiAssignmentRepository implements AssignmentRepository {
       return _from(
         JsonObject.of(
           await _api.post(_path, {
+            'vehicleId': vehicleId,
+            'driverId': driverId,
+            'notes': notes,
+          }),
+        ),
+      );
+    } on ApiException catch (e) {
+      throw FleetErrorMapper.forSave(e);
+    }
+  }
+
+  @override
+  Future<Assignment> change({
+    required int vehicleId,
+    required int driverId,
+    String? notes,
+  }) async {
+    try {
+      return _from(
+        JsonObject.of(
+          await _api.post('$_path/change', {
             'vehicleId': vehicleId,
             'driverId': driverId,
             'notes': notes,

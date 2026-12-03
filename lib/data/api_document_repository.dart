@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../core/format/dates.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
@@ -25,6 +27,7 @@ class ApiDocumentRepository implements DocumentRepository {
     String? query,
     int page = 0,
     int size = 20,
+    String? sort,
   }) async => readPage(
     await _api.get(
       _path,
@@ -35,6 +38,7 @@ class ApiDocumentRepository implements DocumentRepository {
         'q': query?.trim(),
         'page': page,
         'size': size,
+        'sort': sort,
       }),
     ),
     _from,
@@ -67,6 +71,46 @@ class ApiDocumentRepository implements DocumentRepository {
     }
   }
 
+  @override
+  Future<VehicleDocument> uploadFile(
+    int id, {
+    required String filename,
+    required List<int> bytes,
+  }) async {
+    try {
+      return _from(
+        JsonObject.of(
+          await _api.postFile(
+            '$_path/$id/file',
+            field: 'file',
+            filename: filename,
+            bytes: bytes,
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      throw FleetErrorMapper.forUpload(e);
+    }
+  }
+
+  @override
+  Future<Uint8List> downloadFile(int id) async {
+    try {
+      return await _api.getBytes('$_path/$id/file');
+    } on ApiException catch (e) {
+      throw FleetErrorMapper.forAction(e);
+    }
+  }
+
+  @override
+  Future<void> deleteFile(int id) async {
+    try {
+      await _api.delete('$_path/$id/file');
+    } on ApiException catch (e) {
+      throw FleetErrorMapper.forAction(e);
+    }
+  }
+
   Map<String, Object?> _body(DocumentInput i) => {
     'vehicleId': i.vehicleId,
     'type': apiName(i.type),
@@ -89,5 +133,8 @@ class ApiDocumentRepository implements DocumentRepository {
     expiryStatus: j.enumeration('expiryStatus', ExpiryStatus.values),
     daysRemaining: j.integerOrNull('daysRemaining'),
     notes: j.stringOrNull('notes'),
+    fileName: j.stringOrNull('fileName'),
+    fileContentType: j.stringOrNull('fileContentType'),
+    fileSize: j.integerOrNull('fileSize'),
   );
 }

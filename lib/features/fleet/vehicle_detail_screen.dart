@@ -88,6 +88,16 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
     _assignmentChanged();
   }
 
+  Future<void> _change(Assignment a) async {
+    final saved = await showChangeDriverDialog(context, current: a);
+    if (saved == null || !mounted) return;
+    showSuccess(
+      context,
+      '${saved.driverName} now drives ${saved.vehicleNumber}',
+    );
+    _assignmentChanged();
+  }
+
   Future<void> _unassign(Assignment a) async {
     if (_busy) return;
     final confirmed = await confirmDialog(
@@ -309,7 +319,7 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
       case LoadPhase.ready:
         final current = _driver.data;
         final canAssign = v.status == VehicleStatus.active;
-        return Row(
+        final info = Row(
           children: [
             Icon(
               current == null
@@ -341,13 +351,26 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
                 ],
               ),
             ),
+          ],
+        );
+        // A Wrap so the buttons drop under the text on a phone.
+        final buttons = Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
             if (current == null)
               AppButton(
                 label: 'Assign driver',
                 icon: Icons.link,
                 onPressed: canAssign ? () => _assign(v) : null,
               )
-            else
+            else ...[
+              AppButton(
+                label: 'Change driver',
+                icon: Icons.swap_horiz,
+                variant: AppButtonVariant.outlined,
+                onPressed: _busy ? null : () => _change(current),
+              ),
               AppButton(
                 label: 'End assignment',
                 icon: Icons.link_off,
@@ -355,7 +378,29 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
                 isLoading: _busy,
                 onPressed: () => _unassign(current),
               ),
+            ],
           ],
+        );
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < 640) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  info,
+                  const SizedBox(height: AppSpacing.sm + 4),
+                  buttons,
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: info),
+                const SizedBox(width: AppSpacing.md),
+                buttons,
+              ],
+            );
+          },
         );
     }
   }

@@ -31,7 +31,7 @@ void main() {
         ),
         sampleDocument(
           id: 2,
-          type: DocumentType.roadTax,
+          type: DocumentType.taxToken,
           number: 'TAX-9',
           expiryDays: 9,
           status: ExpiryStatus.expiringSoon,
@@ -69,7 +69,7 @@ void main() {
     expect(find.text('No expiry'), findsOneWidget);
     expect(find.textContaining('Valid until'), findsOneWidget);
     expect(find.text('Fleet card'), findsOneWidget);
-    expect(find.text('Road tax'), findsOneWidget);
+    expect(find.text('Tax token'), findsOneWidget);
     expect(find.text('Showing 1–4 of 4 documents'), findsOneWidget);
   });
 
@@ -81,7 +81,7 @@ void main() {
     await choose(tester, 'Any expiry state', 'Expired');
     expect(fleet.documents.queries.last['expiryStatus'], ExpiryStatus.expired);
     expect(find.text('Insurance'), findsOneWidget);
-    expect(find.text('Road tax'), findsNothing);
+    expect(find.text('Tax token'), findsNothing);
   });
 
   testWidgets('filtering to nothing explains and offers to clear', (
@@ -106,7 +106,7 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 1));
 
     expect(fleet.documents.queries.last['query'], 'tax-9');
-    expect(find.text('Road tax'), findsOneWidget);
+    expect(find.text('Tax token'), findsOneWidget);
     expect(find.text('Insurance'), findsNothing);
   });
 
@@ -225,22 +225,22 @@ void main() {
   testWidgets('editing saves changes', (tester) async {
     await open(tester);
 
-    await tapTooltip(tester, 'Edit Road tax');
+    await tapTooltip(tester, 'Edit Tax token');
     await fillField(tester, 'Document number', 'TAX-10');
     await tapText(tester, 'Save changes');
 
-    expect(find.text('Road tax updated'), findsOneWidget);
+    expect(find.text('Tax token updated'), findsOneWidget);
     expect(find.textContaining('TAX-10'), findsOneWidget);
   });
 
   testWidgets('delete asks, then removes', (tester) async {
     await open(tester);
 
-    await tapTooltip(tester, 'Delete Road tax');
+    await tapTooltip(tester, 'Delete Tax token');
     expect(find.text('Delete this document?'), findsOneWidget);
     await tapText(tester, 'Delete', last: true);
 
-    expect(find.text('Road tax deleted'), findsOneWidget);
+    expect(find.text('Tax token deleted'), findsOneWidget);
     expect(find.text('Expires in 9 days'), findsNothing);
   });
 
@@ -248,7 +248,7 @@ void main() {
     fleet.documents.deleteError = networkError;
     await open(tester);
 
-    await tapTooltip(tester, 'Delete Road tax');
+    await tapTooltip(tester, 'Delete Tax token');
     await tapText(tester, 'Delete', last: true);
 
     expect(

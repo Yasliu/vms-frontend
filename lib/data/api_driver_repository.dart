@@ -25,6 +25,7 @@ class ApiDriverRepository implements DriverRepository {
     bool? assigned,
     int page = 0,
     int size = 20,
+    String? sort,
   }) async => readPage(
     await _api.get(
       _path,
@@ -35,16 +36,24 @@ class ApiDriverRepository implements DriverRepository {
         'assigned': assigned,
         'page': page,
         'size': size,
+        'sort': sort,
       }),
     ),
     _from,
   );
 
   @override
-  Future<List<Driver>> fetchAvailable() => readAllPages(_api, _path, {
-    'status': 'ACTIVE',
-    'assigned': 'false',
-  }, _from);
+  Future<List<Driver>> fetchAvailable() async {
+    final drivers = await readAllPages(_api, _path, {
+      'status': 'ACTIVE',
+      'assigned': 'false',
+    }, _from);
+    // The server refuses a driver whose licence has expired, so do not offer one.
+    return [
+      for (final d in drivers)
+        if (d.licenseStatus != ExpiryStatus.expired) d,
+    ];
+  }
 
   @override
   Future<Driver> create(DriverInput input) async {

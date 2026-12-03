@@ -22,6 +22,12 @@ class VehicleController extends ChangeNotifier {
   bool _started = false;
   bool _disposed = false;
 
+  int _changes = 0;
+
+  /// Goes up whenever a vehicle is created, edited or deleted through this
+  /// controller, so any list on screen knows to re-read the server.
+  int get changes => _changes;
+
   VehicleListPhase get phase => _phase;
   List<Vehicle> get vehicles => _vehicles;
 
@@ -79,6 +85,7 @@ class VehicleController extends ChangeNotifier {
     }
     _vehicles = [..._vehicles, created];
     _phase = VehicleListPhase.ready;
+    _changes++;
     notifyListeners();
     return created;
   }
@@ -92,6 +99,7 @@ class VehicleController extends ChangeNotifier {
       rethrow;
     }
     _vehicles = [for (final v in _vehicles) v.id == id ? updated : v];
+    _changes++;
     notifyListeners();
     return updated;
   }
@@ -115,6 +123,7 @@ class VehicleController extends ChangeNotifier {
     }
     await beforeRemoval?.call();
     _vehicles = _vehicles.where((v) => v.id != vehicle.id).toList();
+    _changes++;
     notifyListeners();
   }
 

@@ -15,6 +15,7 @@ import 'driver_dialog.dart';
 import 'fleet_services.dart';
 import 'paged_controller.dart';
 import 'route_args.dart';
+import 'sort_options.dart';
 import 'status_style.dart';
 import 'widgets/dialog_support.dart';
 import 'widgets/fleet_widgets.dart';
@@ -36,6 +37,7 @@ class _DriversScreenState extends State<DriversScreen> {
   DriverStatus? _status;
   ExpiryStatus? _license;
   bool? _assigned;
+  String _sort = driverSorts.first.value;
   final _deleting = <int>{};
 
   bool get _hasFilters =>
@@ -56,6 +58,7 @@ class _DriversScreenState extends State<DriversScreen> {
         status: _status,
         licenseStatus: _license,
         assigned: _assigned,
+        sort: _sort,
         page: page,
         size: size,
       ),
@@ -170,6 +173,11 @@ class _DriversScreenState extends State<DriversScreen> {
                 value: _assigned,
                 options: const {true: 'Has a vehicle', false: 'No vehicle'},
                 onChanged: (v) => _filtersChanged(() => _assigned = v),
+              ),
+              SortDropdown(
+                options: driverSorts,
+                value: _sort,
+                onChanged: (v) => _filtersChanged(() => _sort = v),
               ),
             ],
           ),

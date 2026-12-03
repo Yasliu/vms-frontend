@@ -20,10 +20,25 @@ Future<Assignment?> showAssignDialog(
   builder: (_) => AssignDialog(vehicle: vehicle),
 );
 
+/// Gives the vehicle of [current] a different driver. The current assignment
+/// ends and the new one starts in a single step on the server.
+Future<Assignment?> showChangeDriverDialog(
+  BuildContext context, {
+  required Assignment current,
+}) => showDialog<Assignment>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => AssignDialog(changeFrom: current),
+);
+
 class AssignDialog extends StatefulWidget {
-  const AssignDialog({super.key, this.vehicle});
+  const AssignDialog({super.key, this.vehicle, this.changeFrom});
 
   final Vehicle? vehicle;
+
+  /// When set, the dialog changes this assignment's driver instead of making
+  /// a new assignment.
+  final Assignment? changeFrom;
 
   @override
   State<AssignDialog> createState() => _AssignDialogState();
@@ -49,7 +64,7 @@ class _AssignDialogState extends State<AssignDialog> {
   void initState() {
     super.initState();
     _fleet = FleetScope.of(context);
-    _vehicleId = widget.vehicle?.id;
+    _vehicleId = widget.changeFrom?.vehicleId ?? widget.vehicle?.id;
     _loadChoices();
   }
 
@@ -66,9 +81,9 @@ class _AssignDialogState extends State<AssignDialog> {
     });
     try {
       final results = await Future.wait([
-        widget.vehicle == null
+        widget.vehicle == null && widget.changeFrom == null
             ? _fleet.vehicles.fetchAvailable()
-            : Future.value(<Vehicle>[widget.vehicle!]),
+            : Future.value(const <Vehicle>[]),
         _fleet.drivers.fetchAvailable(),
       ]);
       if (!mounted) return;
@@ -97,11 +112,18 @@ class _AssignDialogState extends State<AssignDialog> {
 
     setState(() => _saving = true);
     try {
-      final saved = await _fleet.assignments.assign(
-        vehicleId: _vehicleId!,
-        driverId: _driverId!,
-        notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
-      );
+      final notes = _notes.text.trim().isEmpty ? null : _notes.text.trim();
+      final saved = widget.changeFrom == null
+          ? await _fleet.assignments.assign(
+              vehicleId: _vehicleId!,
+              driverId: _driverId!,
+              notes: notes,
+            )
+          : await _fleet.assignments.change(
+              vehicleId: _vehicleId!,
+              driverId: _driverId!,
+              notes: notes,
+            );
       if (!mounted) return;
       Navigator.pop(context, saved);
     } on ApiException catch (e) {
@@ -119,14 +141,16 @@ class _AssignDialogState extends State<AssignDialog> {
   Widget build(BuildContext context) {
     final muted = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final changing = widget.changeFrom != null;
+    final fixedVehicle = changing || widget.vehicle != null;
     final nothingToAssign =
         !_loading &&
         _loadError == null &&
-        (_vehicles.isEmpty || _drivers.isEmpty);
+        ((!fixedVehicle && _vehicles.isEmpty) || _drivers.isEmpty);
 
     return DialogShell(
-      title: 'Assign driver',
-      submitLabel: 'Assign',
+      title: changing ? 'Change driver' : 'Assign driver',
+      submitLabel: changing ? 'Change driver' : 'Assign',
       saving: _saving,
       canSubmit: !_loading && _loadError == null && !nothingToAssign,
       onSubmit: _save,
@@ -149,7 +173,19 @@ class _AssignDialogState extends State<AssignDialog> {
             ),
           )
         else ...[
-          if (widget.vehicle != null)
+          if (changing)
+            InputDecorator(
+              decoration: const InputDecoration(
+                labelText: 'Vehicle',
+                prefixIcon: Icon(Icons.directions_car_outlined),
+                helperText: 'The current driver stops driving it',
+              ),
+              child: Text(
+                '${widget.changeFrom!.vehicleNumber} · currently driven by '
+                '${widget.changeFrom!.driverName}',
+              ),
+            )
+          else if (widget.vehicle != null)
             InputDecorator(
               decoration: const InputDecoration(
                 labelText: 'Vehicle',
@@ -193,13 +229,15 @@ class _AssignDialogState extends State<AssignDialog> {
             initialValue: _driverId,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: 'Driver *',
+              labelText: changing ? 'New driver *' : 'Driver *',
               prefixIcon: const Icon(Icons.person_outline),
               errorText: _driverError,
               errorMaxLines: 3,
             ),
             hint: Text(
-              _drivers.isEmpty ? 'No available drivers' : 'Select a driver',
+              _drivers.isEmpty
+                  ? 'No available drivers'
+                  : (changing ? 'Select the new driver' : 'Select a driver'),
             ),
             items: [
               for (final d in _drivers)
@@ -227,11 +265,11 @@ class _AssignDialogState extends State<AssignDialog> {
           ),
           if (nothingToAssign)
             Text(
-              _vehicles.isEmpty && _drivers.isEmpty
+              !fixedVehicle && _vehicles.isEmpty && _drivers.isEmpty
                   ? 'There are no available vehicles or drivers. Vehicles must be '
                         'active and without a driver; drivers must be active, with '
                         'a valid licence and no vehicle.'
-                  : _vehicles.isEmpty
+                  : !fixedVehicle && _vehicles.isEmpty
                   ? 'There are no available vehicles. Vehicles must be active and '
                         'without a driver.'
                   : 'There are no available drivers. Drivers must be active, with '

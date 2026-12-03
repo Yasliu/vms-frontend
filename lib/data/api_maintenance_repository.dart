@@ -25,6 +25,7 @@ class ApiMaintenanceRepository implements MaintenanceRepository {
     String? query,
     int page = 0,
     int size = 20,
+    String? sort,
   }) async => readPage(
     await _api.get(
       _path,
@@ -36,6 +37,7 @@ class ApiMaintenanceRepository implements MaintenanceRepository {
         'q': query?.trim(),
         'page': page,
         'size': size,
+        'sort': sort,
       }),
     ),
     _from,

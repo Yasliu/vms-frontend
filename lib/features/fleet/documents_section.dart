@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format/dates.dart';
+import '../../core/format/sizes.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_button.dart';
@@ -10,6 +11,7 @@ import '../../models/fleet/vehicle_document.dart';
 import 'document_dialog.dart';
 import 'fleet_services.dart';
 import 'paged_controller.dart';
+import 'sort_options.dart';
 import 'status_style.dart';
 import 'widgets/dialog_support.dart';
 import 'widgets/fleet_widgets.dart';
@@ -39,6 +41,7 @@ class _DocumentsSectionState extends State<DocumentsSection> {
   String _query = '';
   DocumentType? _type;
   ExpiryStatus? _expiry;
+  String _sort = documentSorts.first.value;
   final _deleting = <int>{};
 
   bool get _hasFilters =>
@@ -55,6 +58,7 @@ class _DocumentsSectionState extends State<DocumentsSection> {
         type: _type,
         expiryStatus: _expiry,
         query: _query,
+        sort: _sort,
         page: page,
         size: size,
       ),
@@ -72,11 +76,43 @@ class _DocumentsSectionState extends State<DocumentsSection> {
     _controller.reload();
   }
 
+  void _reloadIfMounted() {
+    if (mounted) _controller.load();
+  }
+
+  final _opening = <int>{};
+
+  /// Fetches the file from the server (it needs the bearer token, so it cannot
+  /// be a plain link) and then shows it or saves it.
+  Future<void> _openFile(VehicleDocument d, {required bool download}) async {
+    if (_opening.contains(d.id)) return;
+    setState(() => _opening.add(d.id));
+    try {
+      final bytes = await _fleet.documents.downloadFile(d.id);
+      final name = d.fileName ?? 'document';
+      final type = d.fileContentType ?? 'application/octet-stream';
+      if (download) {
+        await _fleet.files.save(name, type, bytes);
+      } else {
+        await _fleet.files.view(name, type, bytes);
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        showFailure(context, 'Could not open the file. ${e.message}');
+        // The file may have been removed by someone else.
+        _controller.load();
+      }
+    } finally {
+      if (mounted) setState(() => _opening.remove(d.id));
+    }
+  }
+
   Future<void> _add() async {
     final saved = await showDocumentDialog(
       context,
       vehicleId: widget.vehicleId,
       vehicleNumber: widget.vehicleNumber,
+      onPersisted: _reloadIfMounted,
     );
     if (saved == null || !mounted) return;
     showSuccess(context, '${saved.displayTitle} added');
@@ -84,7 +120,11 @@ class _DocumentsSectionState extends State<DocumentsSection> {
   }
 
   Future<void> _edit(VehicleDocument document) async {
-    final saved = await showDocumentDialog(context, document: document);
+    final saved = await showDocumentDialog(
+      context,
+      document: document,
+      onPersisted: _reloadIfMounted,
+    );
     if (saved == null || !mounted) return;
     showSuccess(context, '${saved.displayTitle} updated');
     _controller.load();
@@ -143,6 +183,11 @@ class _DocumentsSectionState extends State<DocumentsSection> {
                 value: _expiry,
                 options: {for (final s in ExpiryStatus.values) s: s.label},
                 onChanged: (v) => _filtersChanged(() => _expiry = v),
+              ),
+              SortDropdown(
+                options: documentSorts,
+                value: _sort,
+                onChanged: (v) => _filtersChanged(() => _sort = v),
               ),
             ],
           ),
@@ -236,6 +281,8 @@ class _DocumentsSectionState extends State<DocumentsSection> {
           if (widget.vehicleId == null) 'Vehicle ${d.vehicleNumber}',
           if (d.documentNumber != null) 'No. ${d.documentNumber}',
           dates,
+          if (d.hasFile)
+            'File: ${d.fileName} · ${describeBytes(d.fileSize ?? 0)}',
           if (d.notes != null) d.notes!,
         ],
         badges: [
@@ -257,6 +304,22 @@ class _DocumentsSectionState extends State<DocumentsSection> {
                 ),
               ]
             : [
+                if (d.hasFile) ...[
+                  IconButton(
+                    tooltip: 'View file of ${d.displayTitle}',
+                    onPressed: _opening.contains(d.id)
+                        ? null
+                        : () => _openFile(d, download: false),
+                    icon: const Icon(Icons.visibility_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'Download file of ${d.displayTitle}',
+                    onPressed: _opening.contains(d.id)
+                        ? null
+                        : () => _openFile(d, download: true),
+                    icon: const Icon(Icons.download_outlined),
+                  ),
+                ],
                 IconButton(
                   tooltip: 'Edit ${d.displayTitle}',
                   onPressed: () => _edit(d),

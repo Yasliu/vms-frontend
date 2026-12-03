@@ -11,6 +11,7 @@ import '../vehicles/vehicle_scope.dart';
 import 'fleet_services.dart';
 import 'maintenance_dialog.dart';
 import 'paged_controller.dart';
+import 'sort_options.dart';
 import 'status_style.dart';
 import 'widgets/dialog_support.dart';
 import 'widgets/fleet_widgets.dart';
@@ -43,6 +44,7 @@ class _MaintenanceSectionState extends State<MaintenanceSection> {
   MaintenanceStatus? _status;
   MaintenanceType? _type;
   bool? _overdue;
+  String _sort = maintenanceSorts.first.value;
   final _deleting = <int>{};
 
   bool get _hasFilters =>
@@ -64,6 +66,7 @@ class _MaintenanceSectionState extends State<MaintenanceSection> {
         type: _type,
         overdue: _overdue,
         query: _query,
+        sort: _sort,
         page: page,
         size: size,
       ),
@@ -166,6 +169,11 @@ class _MaintenanceSectionState extends State<MaintenanceSection> {
                 value: _overdue,
                 options: const {true: 'Overdue only', false: 'Not overdue'},
                 onChanged: (v) => _filtersChanged(() => _overdue = v),
+              ),
+              SortDropdown(
+                options: maintenanceSorts,
+                value: _sort,
+                onChanged: (v) => _filtersChanged(() => _sort = v),
               ),
             ],
           ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -10,7 +11,13 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/fade_slide_in.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/network/api_exception.dart';
+import '../../models/fleet/dashboard.dart';
 import '../../models/vehicle.dart';
+import '../fleet/async_controller.dart';
+import '../fleet/fleet_services.dart';
+import '../fleet/paged_controller.dart';
+import '../fleet/sort_options.dart';
+import '../fleet/widgets/fleet_widgets.dart';
 import 'vehicle_controller.dart';
 import 'vehicle_scope.dart';
 import 'widgets/vehicle_visuals.dart';
@@ -23,12 +30,23 @@ class VehicleListScreen extends StatefulWidget {
 }
 
 class _VehicleListScreenState extends State<VehicleListScreen> {
+  /// The app-wide vehicle cache. This screen no longer reads its rows from it
+  /// (the list is paged by the server) but uses it to delete, and listens to
+  /// it so a vehicle created or edited elsewhere shows up here.
   late final VehicleController _controller;
+  late final FleetServices _fleet;
+  late final PagedController<Vehicle> _paged;
+  late final AsyncController<Dashboard> _stats;
   final _searchController = TextEditingController();
+  Timer? _debounce;
+  int _seenChanges = 0;
+
   String _query = '';
   VehicleStatus? _statusFilter;
+  String? _typeFilter;
+  bool? _assignedFilter;
+  String _sort = vehicleSorts.first.value;
 
-  // Rows that were deleted and are currently animating out.
   // Rows with a delete request in flight: still shown, but busy.
   final _deleting = <int>{};
   // Rows the server has deleted and that are animating out.
@@ -37,12 +55,33 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
   // rows added later grow into place instead.
   bool _initialized = false;
 
-  bool get _hasFilters => _query.trim().isNotEmpty || _statusFilter != null;
+  bool get _hasFilters =>
+      _query.trim().isNotEmpty ||
+      _statusFilter != null ||
+      _typeFilter != null ||
+      _assignedFilter != null;
 
   @override
   void initState() {
     super.initState();
-    _controller = VehicleScope.of(context)..ensureLoaded();
+    _controller = VehicleScope.of(context);
+    _fleet = FleetScope.of(context);
+    _seenChanges = _controller.changes;
+    _controller.addListener(_onVehiclesChanged);
+    _paged = PagedController<Vehicle>(
+      (page, size) => _fleet.vehicles.list(
+        query: _query,
+        status: _statusFilter,
+        type: _typeFilter,
+        assigned: _assignedFilter,
+        sort: _sort,
+        page: page,
+        size: size,
+      ),
+    )..load();
+    // The counts and the type filter come from the dashboard. If it cannot be
+    // loaded the list still works without them.
+    _stats = AsyncController<Dashboard>(_fleet.dashboard.dashboard)..load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _initialized = true;
     });
@@ -50,30 +89,50 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
 
   @override
   void dispose() {
+    _controller.removeListener(_onVehiclesChanged);
+    _debounce?.cancel();
     _searchController.dispose();
+    _paged.dispose();
+    _stats.dispose();
     super.dispose();
   }
 
-  bool _isVisible(Vehicle v) {
-    if (_removing.contains(v.id)) return false;
-    final q = _query.trim().toLowerCase();
-    final matchesStatus = _statusFilter == null || v.status == _statusFilter;
-    final matchesQuery =
-        q.isEmpty ||
-        v.vehicleNumber.toLowerCase().contains(q) ||
-        v.company.toLowerCase().contains(q) ||
-        v.displayName.toLowerCase().contains(q) ||
-        v.type.toLowerCase().contains(q);
-    return matchesStatus && matchesQuery;
+  void _onVehiclesChanged() {
+    if (_controller.changes == _seenChanges) return;
+    _seenChanges = _controller.changes;
+    _paged.load();
+    _stats.load();
+  }
+
+  void _refresh() {
+    _paged.load();
+    _stats.load();
+  }
+
+  void _filtersChanged(VoidCallback change) {
+    setState(change);
+    _paged.reload();
+  }
+
+  void _queryChanged(String value) {
+    setState(() => _query = value);
+    _debounce?.cancel();
+    // Wait for a pause in typing so every keystroke does not hit the server.
+    _debounce = Timer(const Duration(milliseconds: 350), _paged.reload);
   }
 
   void _clearFilters() {
+    _debounce?.cancel();
     _searchController.clear();
-    setState(() {
+    _filtersChanged(() {
       _query = '';
       _statusFilter = null;
+      _typeFilter = null;
+      _assignedFilter = null;
     });
   }
+
+  bool _isVisible(Vehicle v) => !_removing.contains(v.id);
 
   Future<void> _confirmDelete(Vehicle vehicle) async {
     final confirmed = await showDialog<bool>(
@@ -128,12 +187,17 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
           await Future<void>.delayed(const Duration(milliseconds: 400));
         },
       );
+      // Keep the row hidden until the fresh page has arrived, so it does not
+      // flash back while the list is being re-read.
+      _stats.load();
+      await _paged.load();
       messenger.showSnackBar(
         SnackBar(content: Text('${vehicle.vehicleNumber} deleted')),
       );
     } on ApiException catch (e) {
-      // After a timeout the server may have deleted it; the controller has
-      // already re-read the list, so say so instead of just "try again".
+      // After a timeout the server may have deleted it, so re-read the list
+      // and say so instead of just "try again".
+      if (e.kind == ApiErrorKind.timeout) _refresh();
       final message = e.kind == ApiErrorKind.timeout
           ? 'No answer from the server while deleting ${vehicle.vehicleNumber}. '
                 'The list was refreshed with the latest data.'
@@ -167,17 +231,27 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
 
   void _register() => Navigator.of(context).pushNamed(AppRoutes.vehicleNew);
 
+  String _resultsLabel(int visible) {
+    if (_paged.totalPages <= 1) {
+      return 'Showing $visible of ${_paged.totalElements} vehicles';
+    }
+    return 'Page ${_paged.page + 1} of ${_paged.totalPages} · '
+        '${_paged.totalElements} vehicles';
+  }
+
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: Listenable.merge([_paged, _stats]),
       builder: (context, _) {
-        final all = _controller.vehicles;
-        final current = all.where((v) => !_removing.contains(v.id)).toList();
-        final visibleCount = all.where(_isVisible).length;
-        final phase = _controller.phase;
+        final items = _paged.items;
+        final visibleCount = items.where(_isVisible).length;
+        final phase = _paged.phase;
+        final stats = _stats.data?.vehicles;
+        final types = (_stats.data?.vehiclesByType.keys.toList() ?? <String>[])
+          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
         return ListView(
           padding: EdgeInsets.all(Breakpoints.pagePadding(width)),
@@ -194,55 +268,94 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            if (phase == VehicleListPhase.loading)
+            if (phase == LoadPhase.loading)
               const _LoadingState()
-            else if (phase == VehicleListPhase.failed)
+            else if (phase == LoadPhase.failed)
               _ErrorState(
-                message: _controller.error ?? 'Something went wrong.',
-                onRetry: _controller.load,
+                message: _paged.error ?? 'Something went wrong.',
+                onRetry: _paged.load,
               )
             else ...[
-              if (_controller.error != null) ...[
+              if (_paged.error != null) ...[
                 _RefreshErrorBanner(
-                  message: _controller.error!,
-                  onRetry: _controller.load,
+                  message: _paged.error!,
+                  onRetry: _paged.load,
                 ),
                 const SizedBox(height: AppSpacing.md),
               ],
-              _StatsRow(vehicles: current),
-              const SizedBox(height: AppSpacing.lg),
+              if (stats != null) ...[
+                _StatsRow(stats: stats),
+                const SizedBox(height: AppSpacing.lg),
+              ],
               FadeSlideIn(
                 delay: const Duration(milliseconds: 250),
                 child: _Filters(
                   controller: _searchController,
                   selected: _statusFilter,
-                  onQueryChanged: (value) => setState(() => _query = value),
+                  onQueryChanged: _queryChanged,
                   onStatusChanged: (value) =>
-                      setState(() => _statusFilter = value),
+                      _filtersChanged(() => _statusFilter = value),
                 ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              FilterBar(
+                children: [
+                  if (types.isNotEmpty)
+                    FilterDropdown<String>(
+                      label: 'Type',
+                      allLabel: 'All types',
+                      value: types.contains(_typeFilter) ? _typeFilter : null,
+                      options: {for (final t in types) t: t},
+                      onChanged: (v) => _filtersChanged(() => _typeFilter = v),
+                    ),
+                  FilterDropdown<bool>(
+                    label: 'Driver',
+                    allLabel: 'With or without a driver',
+                    value: _assignedFilter,
+                    options: const {true: 'Has a driver', false: 'No driver'},
+                    onChanged: (v) =>
+                        _filtersChanged(() => _assignedFilter = v),
+                  ),
+                  SortDropdown(
+                    options: vehicleSorts,
+                    value: _sort,
+                    onChanged: (v) => _filtersChanged(() => _sort = v),
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpacing.sm),
               _ResultsBar(
-                shown: visibleCount,
-                total: current.length,
+                label: _resultsLabel(visibleCount),
                 showClear: _hasFilters,
                 onClear: _clearFilters,
-                isRefreshing: _controller.isRefreshing,
-                onRefresh: _controller.load,
+                isRefreshing: _paged.isRefreshing,
+                onRefresh: _refresh,
               ),
               const SizedBox(height: AppSpacing.sm),
               _VehicleTable(
-                vehicles: all,
+                vehicles: items,
                 isVisible: _isVisible,
                 deleting: _deleting,
                 animateIn: _initialized,
-                hasVehicles: current.isNotEmpty,
+                hasVehicles: _hasFilters || items.isNotEmpty,
                 onOpen: _open,
                 onEdit: _edit,
                 onDelete: _confirmDelete,
                 onClearFilters: _clearFilters,
                 onRegister: _register,
               ),
+              if (_paged.totalPages > 1)
+                PagerBar(
+                  page: _paged.page,
+                  pageSize: _paged.pageSize,
+                  shown: items.length,
+                  total: _paged.totalElements,
+                  hasPrevious: _paged.hasPrevious,
+                  hasNext: _paged.hasNext,
+                  onPrevious: _paged.previous,
+                  onNext: _paged.next,
+                  noun: 'vehicles',
+                ),
             ],
           ],
         );
@@ -396,38 +509,36 @@ class _RefreshErrorBanner extends StatelessWidget {
 }
 
 class _StatsRow extends StatelessWidget {
-  const _StatsRow({required this.vehicles});
+  const _StatsRow({required this.stats});
 
-  final List<Vehicle> vehicles;
+  final DashboardVehicles stats;
 
   @override
   Widget build(BuildContext context) {
-    int count(VehicleStatus s) => vehicles.where((v) => v.status == s).length;
-
-    final stats = [
+    final tiles = [
       (
         'Total vehicles',
-        vehicles.length,
+        stats.total,
         Icons.directions_car_outlined,
         AppColors.navy,
       ),
       (
         'Active',
-        count(VehicleStatus.active),
+        stats.active,
         Icons.check_circle_outline,
         vehicleStatusColor(VehicleStatus.active),
       ),
       (
         'Inactive',
-        count(VehicleStatus.inactive),
+        stats.inactive,
         Icons.pause_circle_outline,
         vehicleStatusColor(VehicleStatus.inactive),
       ),
       (
-        'Under maintenance',
-        count(VehicleStatus.underMaintenance),
+        'Maintenance',
+        stats.underMaintenance,
         Icons.build_outlined,
-        vehicleStatusColor(VehicleStatus.underMaintenance),
+        vehicleStatusColor(VehicleStatus.maintenance),
       ),
     ];
 
@@ -440,16 +551,16 @@ class _StatsRow extends StatelessWidget {
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (var i = 0; i < stats.length; i++)
+            for (var i = 0; i < tiles.length; i++)
               FadeSlideIn(
                 delay: Duration(milliseconds: 80 * (i + 1)),
                 child: SizedBox(
                   width: width,
                   child: _StatCard(
-                    label: stats[i].$1,
-                    value: stats[i].$2,
-                    icon: stats[i].$3,
-                    color: stats[i].$4,
+                    label: tiles[i].$1,
+                    value: tiles[i].$2,
+                    icon: tiles[i].$3,
+                    color: tiles[i].$4,
                   ),
                 ),
               ),
@@ -601,16 +712,14 @@ class _Filters extends StatelessWidget {
 
 class _ResultsBar extends StatelessWidget {
   const _ResultsBar({
-    required this.shown,
-    required this.total,
+    required this.label,
     required this.showClear,
     required this.onClear,
     required this.isRefreshing,
     required this.onRefresh,
   });
 
-  final int shown;
-  final int total;
+  final String label;
   final bool showClear;
   final VoidCallback onClear;
   final bool isRefreshing;
@@ -627,12 +736,12 @@ class _ResultsBar extends StatelessWidget {
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
               child: Align(
-                key: ValueKey('$shown/$total'),
+                key: ValueKey(label),
                 alignment: Alignment.centerLeft,
                 child: Semantics(
                   liveRegion: true,
                   child: Text(
-                    'Showing $shown of $total vehicles',
+                    label,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),

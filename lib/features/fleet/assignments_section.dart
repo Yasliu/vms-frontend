@@ -10,6 +10,7 @@ import '../../models/fleet/assignment.dart';
 import 'assign_dialog.dart';
 import 'fleet_services.dart';
 import 'paged_controller.dart';
+import 'sort_options.dart';
 import 'widgets/dialog_support.dart';
 import 'widgets/fleet_widgets.dart';
 import 'widgets/toolbar_and_pickers.dart';
@@ -34,6 +35,7 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
   late final FleetServices _fleet;
   String _query = '';
   bool? _active;
+  String _sort = assignmentSorts.first.value;
   final _ending = <int>{};
 
   bool get _hasFilters => _query.trim().isNotEmpty || _active != null;
@@ -47,6 +49,7 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
         active: _active,
         vehicleId: widget.vehicleId,
         query: _query,
+        sort: _sort,
         page: page,
         size: size,
       ),
@@ -70,6 +73,17 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
     showSuccess(
       context,
       '${saved.driverName} assigned to ${saved.vehicleNumber}',
+    );
+    _controller.load();
+    widget.onChanged?.call();
+  }
+
+  Future<void> _change(Assignment a) async {
+    final saved = await showChangeDriverDialog(context, current: a);
+    if (saved == null || !mounted) return;
+    showSuccess(
+      context,
+      '${saved.driverName} now drives ${saved.vehicleNumber}',
     );
     _controller.load();
     widget.onChanged?.call();
@@ -124,6 +138,11 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
           value: _active,
           options: const {true: 'Active', false: 'Ended'},
           onChanged: (v) => _filtersChanged(() => _active = v),
+        ),
+        SortDropdown(
+          options: assignmentSorts,
+          value: _sort,
+          onChanged: (v) => _filtersChanged(() => _sort = v),
         ),
       ],
     );
@@ -245,12 +264,18 @@ class _AssignmentsSectionState extends State<AssignmentsSection> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             )
-          else if (a.active)
+          else if (a.active) ...[
+            TextButton.icon(
+              onPressed: () => _change(a),
+              icon: const Icon(Icons.swap_horiz, size: 18),
+              label: const Text('Change driver'),
+            ),
             TextButton.icon(
               onPressed: () => _end(a),
               icon: const Icon(Icons.link_off, size: 18),
               label: const Text('End assignment'),
             ),
+          ],
         ],
       ),
     );

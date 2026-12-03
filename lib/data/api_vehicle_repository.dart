@@ -1,5 +1,8 @@
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
+import '../core/network/json_reader.dart';
+import '../models/fleet/page_result.dart';
+import 'fleet_api_support.dart';
 import '../models/vehicle.dart';
 import 'vehicle_error_mapper.dart';
 import 'vehicle_repository.dart';
@@ -22,6 +25,33 @@ class ApiVehicleRepository implements VehicleRepository {
 
   @override
   Future<List<Vehicle>> fetchAll() => _fetchPages(const {});
+
+  @override
+  Future<PageResult<Vehicle>> list({
+    String? query,
+    VehicleStatus? status,
+    String? type,
+    String? company,
+    bool? assigned,
+    String? sort,
+    int page = 0,
+    int size = 20,
+  }) async => readPage(
+    await _api.get(
+      _path,
+      query: queryOf({
+        'q': query?.trim(),
+        'status': status == null ? null : _statusToApi(status),
+        'type': type,
+        'company': company,
+        'assigned': assigned,
+        'sort': sort,
+        'page': page,
+        'size': size,
+      }),
+    ),
+    _vehicleFromObject,
+  );
 
   @override
   Future<List<Vehicle>> fetchAvailable() =>
@@ -80,6 +110,16 @@ class ApiVehicleRepository implements VehicleRepository {
     'status': _statusToApi(input.status),
   };
 
+  static Vehicle _vehicleFromObject(JsonObject j) => Vehicle(
+    id: j.integer('id'),
+    vehicleNumber: j.string('vehicleNumber'),
+    company: j.string('company'),
+    type: j.string('type'),
+    brand: j.string('brand'),
+    model: j.string('model'),
+    status: j.enumeration('status', VehicleStatus.values),
+  );
+
   Vehicle _vehicleFrom(Map<String, Object?> json) {
     final id = json['id'];
     final status = json['status'];
@@ -111,14 +151,14 @@ class ApiVehicleRepository implements VehicleRepository {
   VehicleStatus _statusFromApi(String value) => switch (value) {
     'ACTIVE' => VehicleStatus.active,
     'INACTIVE' => VehicleStatus.inactive,
-    'UNDER_MAINTENANCE' => VehicleStatus.underMaintenance,
+    'MAINTENANCE' => VehicleStatus.maintenance,
     _ => throw _unreadable(),
   };
 
   String _statusToApi(VehicleStatus status) => switch (status) {
     VehicleStatus.active => 'ACTIVE',
     VehicleStatus.inactive => 'INACTIVE',
-    VehicleStatus.underMaintenance => 'UNDER_MAINTENANCE',
+    VehicleStatus.maintenance => 'MAINTENANCE',
   };
 
   Map<String, Object?> _asMap(Object? json) {

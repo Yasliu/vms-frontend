@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -64,6 +65,37 @@ class ApiClient {
     );
   }
 
+  /// Uploads one file as `multipart/form-data` (the part is named [field])
+  /// and returns the decoded JSON answer. Uploads get a longer timeout.
+  Future<Object?> postFile(
+    String path, {
+    required String field,
+    required String filename,
+    required List<int> bytes,
+    Duration uploadTimeout = const Duration(seconds: 60),
+  }) async {
+    final request = http.MultipartRequest('POST', _uri(path, null))
+      ..headers['Accept'] = 'application/json'
+      ..files.add(
+        http.MultipartFile.fromBytes(field, bytes, filename: filename),
+      );
+    return _decodeSuccess(
+      await _exchange(request, authenticated: true, timeout: uploadTimeout),
+    );
+  }
+
+  /// Downloads a binary body (a document's file).
+  Future<Uint8List> getBytes(String path, {Map<String, String>? query}) async {
+    final request = http.Request('GET', _uri(path, query))
+      ..headers['Accept'] = '*/*';
+    final response = await _exchange(
+      request,
+      authenticated: true,
+      timeout: const Duration(seconds: 60),
+    );
+    return response.bodyBytes;
+  }
+
   Future<Object?> _send(
     String method,
     String path, {
@@ -73,6 +105,22 @@ class ApiClient {
   }) async {
     final request = http.Request(method, _uri(path, query))
       ..headers['Accept'] = 'application/json';
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json; charset=utf-8';
+      request.body = jsonEncode(body);
+    }
+    return _decodeSuccess(
+      await _exchange(request, authenticated: authenticated),
+    );
+  }
+
+  /// Sends [request] with the bearer token and returns the response if it was
+  /// a success; otherwise throws the matching [ApiException].
+  Future<http.Response> _exchange(
+    http.BaseRequest request, {
+    required bool authenticated,
+    Duration? timeout,
+  }) async {
     if (authenticated) {
       final token = tokenProvider?.call();
       if (token == null || token.isEmpty) {
@@ -83,17 +131,13 @@ class ApiClient {
       }
       request.headers['Authorization'] = 'Bearer $token';
     }
-    if (body != null) {
-      request.headers['Content-Type'] = 'application/json; charset=utf-8';
-      request.body = jsonEncode(body);
-    }
 
     final http.Response response;
     try {
       // One timeout for the whole exchange: connecting, headers and body.
       response = await (() async {
         return http.Response.fromStream(await _client.send(request));
-      })().timeout(timeout);
+      })().timeout(timeout ?? this.timeout);
     } on TimeoutException {
       throw const ApiException(
         kind: ApiErrorKind.timeout,
@@ -108,7 +152,7 @@ class ApiClient {
     }
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      return _decodeSuccess(response);
+      return response;
     }
     final error = _errorFrom(response);
     if (authenticated && error.kind == ApiErrorKind.unauthorized) {
@@ -140,6 +184,7 @@ class ApiClient {
       403 => ApiErrorKind.forbidden,
       404 => ApiErrorKind.notFound,
       409 => ApiErrorKind.conflict,
+      413 => ApiErrorKind.validation,
       >= 500 => ApiErrorKind.server,
       _ => ApiErrorKind.unexpected,
     };
@@ -191,6 +236,7 @@ class ApiClient {
       403 => 'You do not have permission to do this.',
       404 => 'The item could not be found.',
       409 => 'This change conflicts with existing data.',
+      413 => 'The file is too large. The limit is 5 MB.',
       _ => 'Unexpected response from the server (HTTP $status).',
     };
   }

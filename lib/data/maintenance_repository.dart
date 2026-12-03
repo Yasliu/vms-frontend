@@ -10,6 +10,7 @@ abstract class MaintenanceRepository {
     String? query,
     int page = 0,
     int size = 20,
+    String? sort,
   });
 
   Future<MaintenanceRecord> create(MaintenanceInput input);

@@ -44,7 +44,7 @@ void main() {
       expect(apiName(DriverStatus.onLeave), 'ON_LEAVE');
       expect(apiName(DocumentType.fitnessCertificate), 'FITNESS_CERTIFICATE');
       expect(apiName(MaintenanceType.tireChange), 'TIRE_CHANGE');
-      expect(apiName(DocumentType.roadTax), 'ROAD_TAX');
+      expect(apiName(DocumentType.taxToken), 'TAX_TOKEN');
       expect(apiName(DriverStatus.active), 'ACTIVE');
     });
 

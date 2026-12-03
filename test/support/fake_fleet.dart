@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:vms_frontend/core/files/file_access.dart';
 import 'package:vms_frontend/core/network/api_exception.dart';
 import 'package:vms_frontend/data/assignment_repository.dart';
 import 'package:vms_frontend/data/dashboard_repository.dart';
@@ -58,6 +60,8 @@ VehicleDocument sampleDocument({
   String? number = 'POL-1',
   int? expiryDays = 200,
   ExpiryStatus status = ExpiryStatus.valid,
+  String? fileName,
+  int fileSize = 120000,
 }) => VehicleDocument(
   id: id,
   vehicleId: vehicleId,
@@ -70,6 +74,9 @@ VehicleDocument sampleDocument({
   expiryStatus: status,
   daysRemaining: expiryDays,
   notes: null,
+  fileName: fileName,
+  fileContentType: fileName == null ? null : 'application/pdf',
+  fileSize: fileName == null ? null : fileSize,
 );
 
 MaintenanceRecord sampleMaintenance({
@@ -240,12 +247,14 @@ class FakeDriverRepository with FakeControls implements DriverRepository {
     bool? assigned,
     int page = 0,
     int size = 20,
+    String? sort,
   }) async {
     queries.add({
       'query': query,
       'status': status,
       'licenseStatus': licenseStatus,
       'assigned': assigned,
+      'sort': sort,
       'page': page,
     });
     await beforeList();
@@ -271,7 +280,12 @@ class FakeDriverRepository with FakeControls implements DriverRepository {
     await beforeList();
     return availableOverride ??
         drivers
-            .where((d) => d.status == DriverStatus.active && !d.isAssigned)
+            .where(
+              (d) =>
+                  d.status == DriverStatus.active &&
+                  !d.isAssigned &&
+                  d.licenseStatus != ExpiryStatus.expired,
+            )
             .toList();
   }
 
@@ -335,6 +349,9 @@ class FakeDocumentRepository with FakeControls implements DocumentRepository {
   final List<VehicleDocument> documents;
   final List<Map<String, Object?>> queries = [];
   final List<DocumentInput> created = [];
+  final List<({int id, String filename, int length})> uploaded = [];
+  final List<int> filesDeleted = [];
+  final Map<int, Uint8List> fileBytes = {};
   int _nextId = 500;
 
   @override
@@ -345,12 +362,14 @@ class FakeDocumentRepository with FakeControls implements DocumentRepository {
     String? query,
     int page = 0,
     int size = 20,
+    String? sort,
   }) async {
     queries.add({
       'vehicleId': vehicleId,
       'type': type,
       'expiryStatus': expiryStatus,
       'query': query,
+      'sort': sort,
       'page': page,
     });
     await beforeList();
@@ -399,7 +418,25 @@ class FakeDocumentRepository with FakeControls implements DocumentRepository {
   Future<VehicleDocument> update(int id, DocumentInput input) async {
     if (saveError != null) throw saveError!;
     final index = documents.indexWhere((d) => d.id == id);
-    documents[index] = _from(id, input, documents[index].vehicleNumber);
+    final before = documents[index];
+    final updated = _from(id, input, before.vehicleNumber);
+    // Like the server, editing a document keeps its file.
+    documents[index] = VehicleDocument(
+      id: updated.id,
+      vehicleId: updated.vehicleId,
+      vehicleNumber: updated.vehicleNumber,
+      type: updated.type,
+      title: updated.title,
+      documentNumber: updated.documentNumber,
+      issueDate: updated.issueDate,
+      expiryDate: updated.expiryDate,
+      expiryStatus: updated.expiryStatus,
+      daysRemaining: updated.daysRemaining,
+      notes: updated.notes,
+      fileName: before.fileName,
+      fileContentType: before.fileContentType,
+      fileSize: before.fileSize,
+    );
     return documents[index];
   }
 
@@ -407,6 +444,69 @@ class FakeDocumentRepository with FakeControls implements DocumentRepository {
   Future<void> delete(int id) async {
     if (deleteError != null) throw deleteError!;
     documents.removeWhere((d) => d.id == id);
+  }
+
+  /// When set, [uploadFile] fails with it (the document itself stays saved).
+  ApiException? uploadError;
+  ApiException? downloadError;
+
+  @override
+  Future<VehicleDocument> uploadFile(
+    int id, {
+    required String filename,
+    required List<int> bytes,
+  }) async {
+    if (uploadError != null) throw uploadError!;
+    uploaded.add((id: id, filename: filename, length: bytes.length));
+    fileBytes[id] = Uint8List.fromList(bytes);
+    final index = documents.indexWhere((d) => d.id == id);
+    final d = documents[index];
+    documents[index] = VehicleDocument(
+      id: d.id,
+      vehicleId: d.vehicleId,
+      vehicleNumber: d.vehicleNumber,
+      type: d.type,
+      title: d.title,
+      documentNumber: d.documentNumber,
+      issueDate: d.issueDate,
+      expiryDate: d.expiryDate,
+      expiryStatus: d.expiryStatus,
+      daysRemaining: d.daysRemaining,
+      notes: d.notes,
+      fileName: filename,
+      fileContentType: filename.toLowerCase().endsWith('.pdf')
+          ? 'application/pdf'
+          : 'image/png',
+      fileSize: bytes.length,
+    );
+    return documents[index];
+  }
+
+  @override
+  Future<Uint8List> downloadFile(int id) async {
+    if (downloadError != null) throw downloadError!;
+    return fileBytes[id] ?? Uint8List.fromList([1, 2, 3]);
+  }
+
+  @override
+  Future<void> deleteFile(int id) async {
+    filesDeleted.add(id);
+    fileBytes.remove(id);
+    final index = documents.indexWhere((d) => d.id == id);
+    final d = documents[index];
+    documents[index] = VehicleDocument(
+      id: d.id,
+      vehicleId: d.vehicleId,
+      vehicleNumber: d.vehicleNumber,
+      type: d.type,
+      title: d.title,
+      documentNumber: d.documentNumber,
+      issueDate: d.issueDate,
+      expiryDate: d.expiryDate,
+      expiryStatus: d.expiryStatus,
+      daysRemaining: d.daysRemaining,
+      notes: d.notes,
+    );
   }
 }
 
@@ -431,6 +531,7 @@ class FakeMaintenanceRepository
     String? query,
     int page = 0,
     int size = 20,
+    String? sort,
   }) async {
     queries.add({
       'vehicleId': vehicleId,
@@ -438,6 +539,7 @@ class FakeMaintenanceRepository
       'type': type,
       'overdue': overdue,
       'query': query,
+      'sort': sort,
       'page': page,
     });
     await beforeList();
@@ -509,6 +611,7 @@ class FakeAssignmentRepository
   final List<Map<String, Object?>> queries = [];
   final List<({int vehicleId, int driverId, String? notes})> assigned = [];
   final List<int> ended = [];
+  final List<({int vehicleId, int driverId, String? notes})> changed = [];
   int _nextId = 500;
 
   @override
@@ -519,12 +622,14 @@ class FakeAssignmentRepository
     String? query,
     int page = 0,
     int size = 20,
+    String? sort,
   }) async {
     queries.add({
       'active': active,
       'vehicleId': vehicleId,
       'driverId': driverId,
       'query': query,
+      'sort': sort,
       'page': page,
     });
     await beforeList();
@@ -558,6 +663,37 @@ class FakeAssignmentRepository
     );
     assignments.add(a);
     return a;
+  }
+
+  @override
+  Future<Assignment> change({
+    required int vehicleId,
+    required int driverId,
+    String? notes,
+  }) async {
+    if (saveError != null) throw saveError!;
+    changed.add((vehicleId: vehicleId, driverId: driverId, notes: notes));
+    final index = assignments.indexWhere(
+      (a) => a.vehicleId == vehicleId && a.active,
+    );
+    final old = assignments[index];
+    assignments[index] = sampleAssignment(
+      id: old.id,
+      vehicleId: old.vehicleId,
+      vehicleNumber: old.vehicleNumber,
+      driverId: old.driverId,
+      driverName: old.driverName,
+      active: false,
+    );
+    final created = sampleAssignment(
+      id: _nextId++,
+      vehicleId: vehicleId,
+      vehicleNumber: old.vehicleNumber,
+      driverId: driverId,
+      driverName: 'Driver $driverId',
+    );
+    assignments.add(created);
+    return created;
   }
 
   @override
@@ -610,6 +746,39 @@ class FakeDashboardRepository implements DashboardRepository {
   }
 }
 
+/// Stands in for the browser's file chooser, viewer and downloader.
+class FakeFileAccess implements FileAccess {
+  /// What the next [pick] returns (null = the user cancels).
+  PickedFile? next;
+  int picks = 0;
+  final List<({String name, String type, int length})> viewed = [];
+  final List<({String name, String type, int length})> saved = [];
+
+  @override
+  Future<PickedFile?> pick() async {
+    picks++;
+    return next;
+  }
+
+  @override
+  Future<void> view(
+    String filename,
+    String contentType,
+    Uint8List bytes,
+  ) async {
+    viewed.add((name: filename, type: contentType, length: bytes.length));
+  }
+
+  @override
+  Future<void> save(
+    String filename,
+    String contentType,
+    Uint8List bytes,
+  ) async {
+    saved.add((name: filename, type: contentType, length: bytes.length));
+  }
+}
+
 /// All the fakes behind the fleet screens, plus the [FleetServices] built from them.
 class FakeFleet {
   FakeFleet({
@@ -618,12 +787,14 @@ class FakeFleet {
     FakeMaintenanceRepository? maintenance,
     FakeAssignmentRepository? assignments,
     FakeDashboardRepository? dashboard,
+    FakeFileAccess? files,
     required this.vehicles,
   }) : drivers = drivers ?? FakeDriverRepository(),
        documents = documents ?? FakeDocumentRepository(),
        maintenance = maintenance ?? FakeMaintenanceRepository(),
        assignments = assignments ?? FakeAssignmentRepository(),
-       dashboard = dashboard ?? FakeDashboardRepository();
+       dashboard = dashboard ?? FakeDashboardRepository(),
+       files = files ?? FakeFileAccess();
 
   final FakeDriverRepository drivers;
   final FakeDocumentRepository documents;
@@ -631,6 +802,7 @@ class FakeFleet {
   final FakeAssignmentRepository assignments;
   final FakeDashboardRepository dashboard;
   final FakeVehicleRepository vehicles;
+  final FakeFileAccess files;
 
   FleetServices get services => FleetServices(
     drivers: drivers,
@@ -639,6 +811,7 @@ class FakeFleet {
     assignments: assignments,
     dashboard: dashboard,
     vehicles: vehicles,
+    files: files,
   );
 }
 

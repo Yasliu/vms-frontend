@@ -3,7 +3,7 @@ import 'expiry_status.dart';
 enum DocumentType {
   registration('Registration'),
   insurance('Insurance'),
-  roadTax('Road tax'),
+  taxToken('Tax token'),
   fitnessCertificate('Fitness certificate'),
   permit('Permit'),
   other('Other');
@@ -25,6 +25,9 @@ class VehicleDocument {
     required this.expiryStatus,
     required this.daysRemaining,
     required this.notes,
+    this.fileName,
+    this.fileContentType,
+    this.fileSize,
   });
 
   final int id;
@@ -38,6 +41,13 @@ class VehicleDocument {
   final ExpiryStatus expiryStatus;
   final int? daysRemaining;
   final String? notes;
+
+  /// The attached file, if any (PDF, PNG or JPEG).
+  final String? fileName;
+  final String? fileContentType;
+  final int? fileSize;
+
+  bool get hasFile => fileName != null;
 
   /// What to call it in a list: the title when there is one, else the type.
   String get displayTitle => title ?? type.label;

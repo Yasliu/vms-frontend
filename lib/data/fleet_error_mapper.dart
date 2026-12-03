@@ -27,6 +27,7 @@ class FleetErrorMapper {
     'cost': 'cost',
     'odometerKm': 'odometer reading',
     'serviceProvider': 'service provider',
+    'file': 'file',
   };
 
   /// Fields the user picks from a list rather than types into.
@@ -80,6 +81,25 @@ class FleetErrorMapper {
     }
   }
 
+  /// For attaching a file: the reason is one sentence for the whole upload.
+  static ApiException forUpload(ApiException e) {
+    if (e.statusCode == 422) return e;
+    if (e.kind == ApiErrorKind.validation && e.fieldErrors['file'] != null) {
+      return _copy(e, fieldMessage('file', e.fieldErrors['file']!), const {});
+    }
+    if (e.statusCode == 413) {
+      return _copy(e, 'The file is too large. The limit is 5 MB.', const {});
+    }
+    if (e.kind == ApiErrorKind.notFound) {
+      return _copy(
+        e,
+        'This document no longer exists. It may have been deleted.',
+        const {},
+      );
+    }
+    return e;
+  }
+
   /// For delete and "end assignment": a 404 means someone else already did it.
   static ApiException forAction(ApiException e) {
     if (e.statusCode == 422) return e;
@@ -98,6 +118,12 @@ class FleetErrorMapper {
     final label = _labels[field] ?? 'value';
     final text = serverMessage.toLowerCase();
 
+    if (text.contains('must be a pdf, png or jpeg')) {
+      return 'Choose a PDF, PNG or JPEG file.';
+    }
+    if (field == 'file' && text.contains('must not be empty')) {
+      return 'That file is empty. Choose another one.';
+    }
     if (text.contains('must not be blank for a document of type other')) {
       return 'Enter a title for this type of document.';
     }

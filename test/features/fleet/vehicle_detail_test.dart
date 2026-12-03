@@ -28,7 +28,7 @@ void main() {
         id: 2,
         number: 'CD 67890',
         type: 'Van',
-        status: VehicleStatus.underMaintenance,
+        status: VehicleStatus.maintenance,
       ),
     ]);
     fleet = FakeFleet(

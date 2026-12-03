@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:vms_frontend/core/network/api_exception.dart';
 import 'package:vms_frontend/data/vehicle_repository.dart';
+import 'package:vms_frontend/models/fleet/page_result.dart';
 import 'package:vms_frontend/models/vehicle.dart';
 
 Vehicle sampleVehicle({
@@ -58,6 +59,82 @@ class FakeVehicleRepository implements VehicleRepository {
     if (fetchGate != null) await fetchGate!.future;
     if (fetchError != null) throw fetchError!;
     return List.of(vehicles);
+  }
+
+  /// Every call to [list], so tests can check what was asked of the server.
+  final List<Map<String, Object?>> listQueries = [];
+  int listCalls = 0;
+
+  /// Vehicle ids that "have a driver" for the `assigned` filter.
+  final Set<int> assignedIds = {};
+
+  /// Behaves like the server: filters, sorts and pages. Honours [fetchGate]
+  /// and [fetchError] just like [fetchAll].
+  @override
+  Future<PageResult<Vehicle>> list({
+    String? query,
+    VehicleStatus? status,
+    String? type,
+    String? company,
+    bool? assigned,
+    String? sort,
+    int page = 0,
+    int size = 20,
+  }) async {
+    listCalls++;
+    listQueries.add({
+      'query': query,
+      'status': status,
+      'type': type,
+      'company': company,
+      'assigned': assigned,
+      'sort': sort,
+      'page': page,
+      'size': size,
+    });
+    if (fetchGate != null) await fetchGate!.future;
+    if (fetchError != null) throw fetchError!;
+    final q = (query ?? '').trim().toLowerCase();
+    final rows = vehicles.where((v) {
+      if (status != null && v.status != status) return false;
+      if (type != null && v.type.toLowerCase() != type.toLowerCase()) {
+        return false;
+      }
+      if (company != null && v.company.toLowerCase() != company.toLowerCase()) {
+        return false;
+      }
+      if (assigned != null && assignedIds.contains(v.id) != assigned) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return v.vehicleNumber.toLowerCase().contains(q) ||
+          v.company.toLowerCase().contains(q) ||
+          v.type.toLowerCase().contains(q) ||
+          v.displayName.toLowerCase().contains(q);
+    }).toList();
+
+    final parts = (sort ?? 'id,asc').split(',');
+    final desc = parts.length > 1 && parts[1] == 'desc';
+    int by(Vehicle a, Vehicle b) => switch (parts.first) {
+      'vehicleNumber' => a.vehicleNumber.compareTo(b.vehicleNumber),
+      'company' => a.company.toLowerCase().compareTo(b.company.toLowerCase()),
+      'type' => a.type.toLowerCase().compareTo(b.type.toLowerCase()),
+      'status' => a.status.index.compareTo(b.status.index),
+      _ => a.id.compareTo(b.id),
+    };
+    rows.sort((a, b) => desc ? by(b, a) : by(a, b));
+
+    final from = page * size;
+    final items = from >= rows.length
+        ? <Vehicle>[]
+        : rows.sublist(from, (from + size).clamp(0, rows.length));
+    return PageResult<Vehicle>(
+      items: items,
+      page: page,
+      size: size,
+      totalElements: rows.length,
+      totalPages: rows.isEmpty ? 0 : (rows.length + size - 1) ~/ size,
+    );
   }
 
   /// Overrides what [fetchAvailable] returns (default: every ACTIVE vehicle).

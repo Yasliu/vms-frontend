@@ -213,6 +213,40 @@ void main() {
       expect(requests.first.url.queryParameters['size'], '100');
     });
 
+    test(
+      'fetchAvailable does not offer a driver whose licence has expired',
+      () async {
+        final repo = ApiDriverRepository(
+          client(
+            (_) async => json(
+              page([
+                {...driverJson, 'id': 1},
+                {
+                  ...driverJson,
+                  'id': 2,
+                  'licenseStatus': 'EXPIRED',
+                  'licenseDaysRemaining': -3,
+                },
+                {
+                  ...driverJson,
+                  'id': 3,
+                  'licenseStatus': 'EXPIRING_SOON',
+                  'licenseDaysRemaining': 4,
+                },
+              ]),
+            ),
+          ),
+        );
+
+        final drivers = await repo.fetchAvailable();
+
+        expect(drivers.map((d) => d.id), [
+          1,
+          3,
+        ], reason: 'expiring soon is still allowed');
+      },
+    );
+
     test('create posts the documented body', () async {
       final repo = ApiDriverRepository(
         client((_) async => json(driverJson, 201)),
@@ -339,7 +373,7 @@ void main() {
 
       final result = await repo.list(
         vehicleId: 1,
-        type: DocumentType.roadTax,
+        type: DocumentType.taxToken,
         expiryStatus: ExpiryStatus.expired,
         query: 'pol',
       );
@@ -347,7 +381,7 @@ void main() {
       expect(requests.single.url.path, '/api/v1/documents');
       expect(requests.single.url.queryParameters, {
         'vehicleId': '1',
-        'type': 'ROAD_TAX',
+        'type': 'TAX_TOKEN',
         'expiryStatus': 'EXPIRED',
         'q': 'pol',
         'page': '0',

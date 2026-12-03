@@ -66,7 +66,7 @@ void main() {
         sampleVehicle(
           id: 3,
           number: 'EF 24680',
-          status: VehicleStatus.underMaintenance,
+          status: VehicleStatus.maintenance,
         ),
       ]);
 
@@ -76,7 +76,7 @@ void main() {
       expect(find.text('CD 67890'), findsOneWidget);
       expect(find.text('EF 24680'), findsOneWidget);
       expect(find.text('Showing 3 of 3 vehicles'), findsOneWidget);
-      expect(find.text('Under maintenance'), findsWidgets);
+      expect(find.text('Maintenance'), findsWidgets);
     });
 
     testWidgets('shows the empty state when there are no vehicles', (

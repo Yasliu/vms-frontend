@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/status_pill.dart';
 import '../../../models/fleet/expiry_status.dart';
+import '../sort_options.dart';
 import '../status_style.dart';
 
 /// The expiry state of a document or licence as a coloured pill.
@@ -294,6 +295,39 @@ class FilterDropdown<T> extends StatelessWidget {
         DropdownMenuItem<T?>(value: e.key, child: Text(e.value)),
     ],
     onChanged: onChanged,
+  );
+}
+
+/// "Sort by" drop-down. Unlike a filter it always has a value.
+class SortDropdown extends StatelessWidget {
+  const SortDropdown({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<SortOption> options;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<String>(
+    key: ValueKey('sort-$value'),
+    initialValue: value,
+    isExpanded: true,
+    decoration: const InputDecoration(
+      labelText: 'Sort by',
+      isDense: true,
+      prefixIcon: Icon(Icons.sort),
+    ),
+    items: [
+      for (final o in options)
+        DropdownMenuItem(value: o.value, child: Text(o.label)),
+    ],
+    onChanged: (v) {
+      if (v != null) onChanged(v);
+    },
   );
 }
 

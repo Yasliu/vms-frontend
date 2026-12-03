@@ -6,6 +6,7 @@ import 'core/network/api_client.dart';
 import 'core/routing/app_router.dart';
 import 'core/routing/app_routes.dart';
 import 'core/theme/app_theme.dart';
+import 'core/files/file_access.dart';
 import 'data/api_assignment_repository.dart';
 import 'data/api_auth_repository.dart';
 import 'data/api_dashboard_repository.dart';
@@ -79,6 +80,7 @@ class _VmsAppState extends State<VmsApp> {
         assignments: ApiAssignmentRepository(client),
         dashboard: ApiDashboardRepository(client),
         vehicles: vehicleRepository,
+        files: createFileAccess(),
       );
     }
     _fleet = fleet;

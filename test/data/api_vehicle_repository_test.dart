@@ -42,7 +42,7 @@ const input = VehicleInput(
   type: 'Truck',
   brand: 'Volvo',
   model: 'FH16',
-  status: VehicleStatus.underMaintenance,
+  status: VehicleStatus.maintenance,
 );
 
 void main() {
@@ -68,10 +68,7 @@ void main() {
     test('GETs /api/v1/vehicles and maps every field', () async {
       final r = repo(
         (_) async => json(
-          pageJson([
-            vehicleJson(1),
-            vehicleJson(2, status: 'UNDER_MAINTENANCE'),
-          ]),
+          pageJson([vehicleJson(1), vehicleJson(2, status: 'MAINTENANCE')]),
         ),
       );
 
@@ -86,7 +83,7 @@ void main() {
       expect(vehicles[0].company, 'Acme');
       expect(vehicles[0].type, 'Truck');
       expect(vehicles[0].status, VehicleStatus.active);
-      expect(vehicles[1].status, VehicleStatus.underMaintenance);
+      expect(vehicles[1].status, VehicleStatus.maintenance);
     });
 
     test('follows pagination until the last page', () async {
@@ -150,7 +147,7 @@ void main() {
   group('create', () {
     test('POSTs the contract fields and returns the saved vehicle', () async {
       final r = repo(
-        (_) async => json(vehicleJson(7, status: 'UNDER_MAINTENANCE'), 201),
+        (_) async => json(vehicleJson(7, status: 'MAINTENANCE'), 201),
       );
 
       final saved = await r.create(input);
@@ -163,7 +160,7 @@ void main() {
         'type': 'Truck',
         'brand': 'Volvo',
         'model': 'FH16',
-        'status': 'UNDER_MAINTENANCE',
+        'status': 'MAINTENANCE',
       });
       expect(saved.id, 7);
     });
@@ -315,7 +312,7 @@ void main() {
 
       expect(requests.single.method, 'PUT');
       expect(requests.single.url.path, '/api/v1/vehicles/5');
-      expect(jsonDecode(requests.single.body)['status'], 'UNDER_MAINTENANCE');
+      expect(jsonDecode(requests.single.body)['status'], 'MAINTENANCE');
       expect(saved.id, 5);
     });
   });

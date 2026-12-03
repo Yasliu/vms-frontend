@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/files/file_access.dart';
 import '../../data/assignment_repository.dart';
 import '../../data/dashboard_repository.dart';
 import '../../data/document_repository.dart';
@@ -18,6 +19,7 @@ class FleetServices {
     required this.assignments,
     required this.dashboard,
     required this.vehicles,
+    required this.files,
   });
 
   final DriverRepository drivers;
@@ -26,6 +28,9 @@ class FleetServices {
   final AssignmentRepository assignments;
   final DashboardRepository dashboard;
   final VehicleRepository vehicles;
+
+  /// Choosing, viewing and saving document files.
+  final FileAccess files;
 }
 
 class FleetScope extends InheritedWidget {
