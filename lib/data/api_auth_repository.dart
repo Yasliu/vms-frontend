@@ -17,14 +17,34 @@ class ApiAuthRepository implements AuthRepository {
   static const _path = '/api/v1/auth/login';
   static const _registerPath = '/api/v1/auth/register';
 
+  /// A server on free hosting that has been idle can need a minute or more to
+  /// start, so signing in waits much longer than a normal request.
+  static const _coldStartTimeout = Duration(seconds: 90);
+
+  @override
+  Future<void> wakeServer() async {
+    try {
+      await _api.get(
+        '/actuator/health',
+        authenticated: false,
+        timeout: _coldStartTimeout,
+      );
+    } on Object {
+      // Only the side effect matters (the server starts). A browser may also
+      // hide the answer for cross-origin reasons; either way, ignore it.
+    }
+  }
+
   @override
   Future<AuthSession> login(String email, String password) async {
     final Object? json;
     try {
-      json = await _api.post(_path, {
-        'email': email.trim(),
-        'password': password,
-      }, authenticated: false);
+      json = await _api.post(
+        _path,
+        {'email': email.trim(), 'password': password},
+        authenticated: false,
+        timeout: _coldStartTimeout,
+      );
     } on ApiException catch (e) {
       if (e.kind == ApiErrorKind.unauthorized) {
         throw ApiException(
@@ -48,11 +68,16 @@ class ApiAuthRepository implements AuthRepository {
   ) async {
     final Object? json;
     try {
-      json = await _api.post(_registerPath, {
-        'email': email.trim(),
-        'password': password,
-        'registrationCode': registrationCode.trim(),
-      }, authenticated: false);
+      json = await _api.post(
+        _registerPath,
+        {
+          'email': email.trim(),
+          'password': password,
+          'registrationCode': registrationCode.trim(),
+        },
+        authenticated: false,
+        timeout: _coldStartTimeout,
+      );
     } on ApiException catch (e) {
       throw AuthErrorMapper.forRegister(e);
     }

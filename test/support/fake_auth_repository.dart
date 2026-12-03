@@ -21,6 +21,12 @@ class FakeAuthRepository implements AuthRepository {
   /// While set, [login] waits for it to complete.
   Completer<void>? gate;
 
+  /// How many times the app nudged the server awake.
+  int wakeCalls = 0;
+
+  @override
+  Future<void> wakeServer() async => wakeCalls++;
+
   final List<({String email, String password})> attempts = [];
   final List<({String email, String password, String code})> registrations = [];
 

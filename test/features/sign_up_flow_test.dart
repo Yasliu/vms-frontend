@@ -59,7 +59,7 @@ void main() {
       expect(find.text('Enter a password.'), findsOneWidget);
       expect(find.text('Enter the password again.'), findsOneWidget);
       expect(find.text('Enter the registration code.'), findsOneWidget);
-      expect(backend.requests, isEmpty);
+      expect(backend.callsAfterOpening, isEmpty);
     });
 
     testWidgets('typing in one field does not flag the untouched ones', (
@@ -101,7 +101,7 @@ void main() {
       expect(find.textContaining('Enter a valid email'), findsOneWidget);
       expect(find.textContaining('Use 12 to 72 characters'), findsOneWidget);
       expect(find.text('The two passwords do not match.'), findsOneWidget);
-      expect(backend.requests, isEmpty);
+      expect(backend.callsAfterOpening, isEmpty);
     });
 
     testWidgets('a password that is too long is caught locally', (
@@ -114,7 +114,7 @@ void main() {
       await submit(tester);
 
       expect(find.textContaining('Use 12 to 72 characters'), findsOneWidget);
-      expect(backend.requests, isEmpty);
+      expect(backend.callsAfterOpening, isEmpty);
     });
   });
 

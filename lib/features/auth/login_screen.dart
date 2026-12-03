@@ -15,7 +15,7 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen> with SlowRequestHint {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -25,6 +25,13 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscure = true;
   bool _loading = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // A server that has been idle starts waking up now, while the person types.
+    SessionScope.of(context).wakeServer();
+  }
 
   @override
   void dispose() {
@@ -43,6 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _loading = true;
       _error = null;
     });
+    startSlowTimer();
 
     try {
       await session.login(_emailController.text, _passwordController.text);
@@ -55,6 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     if (!mounted) return;
+    stopSlowTimer();
     // The password is not needed any more; do not leave it in the field.
     _passwordController.clear();
     navigator.pushReplacementNamed(AppRoutes.shell);
@@ -64,6 +73,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
     // Clear the password after every failed attempt; keep the email.
     _passwordController.clear();
+    stopSlowTimer();
     setState(() {
       _passwordGeneration++;
       _loading = false;
@@ -206,6 +216,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 onPressed: _submit,
               ),
             ),
+            if (_loading && slowRequest) ...[
+              const SizedBox(height: AppSpacing.md),
+              const WakingServerHint(),
+            ],
             const SizedBox(height: AppSpacing.md),
             FadeSlideIn(
               delay: step * 5,

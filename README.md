@@ -103,6 +103,16 @@ How the app handles credentials:
 | `features/auth/auth_guard.dart` | Redirects to sign-in when there is no session |
 | `core/network/api_client.dart` | Adds the bearer token, reports rejected tokens |
 
+## Slow first sign-in on free hosting
+
+A backend on a free plan goes to sleep when idle and needs about a minute to wake. So the app:
+
+- sends a wake-up request (`GET /actuator/health`, no credentials, errors ignored) as soon as the login screen opens, so the server starts while the person types;
+- lets sign-in and sign-up take up to 90 seconds (every other request keeps the normal 15 seconds);
+- after 6 seconds of waiting, says why ("Still working… If the server has been idle it needs up to a minute to wake up").
+
+Keeping the backend awake with an uptime monitor avoids the wait altogether; see the backend README.
+
 ## CRUD behaviour and error messages
 
 The screens show what the **server** holds, not what the app hopes happened:

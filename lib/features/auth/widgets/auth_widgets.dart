@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
@@ -180,6 +182,75 @@ class AuthBrandPanel extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// For a screen that sends a request: after a few seconds it flips
+/// [slowRequest] on, so the screen can explain the wait instead of looking
+/// frozen. Call [startSlowTimer] when the request starts and [stopSlowTimer]
+/// when it ends.
+mixin SlowRequestHint<T extends StatefulWidget> on State<T> {
+  Timer? _slowTimer;
+  bool slowRequest = false;
+
+  void startSlowTimer([Duration after = const Duration(seconds: 6)]) {
+    _slowTimer?.cancel();
+    slowRequest = false;
+    _slowTimer = Timer(after, () {
+      if (mounted) setState(() => slowRequest = true);
+    });
+  }
+
+  /// Does not rebuild; the caller is already updating its own state.
+  void stopSlowTimer() {
+    _slowTimer?.cancel();
+    _slowTimer = null;
+    slowRequest = false;
+  }
+
+  @override
+  void dispose() {
+    _slowTimer?.cancel();
+    super.dispose();
+  }
+}
+
+/// Explains a long wait: free hosting stops idle servers and starting one
+/// again takes a while.
+class WakingServerHint extends StatelessWidget {
+  const WakingServerHint({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md - 4),
+        decoration: BoxDecoration(
+          color: AppColors.navyTint,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.hourglass_top,
+              size: 20,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                'Still working… If the server has been idle it needs up to a '
+                'minute to wake up. Please keep this page open.',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

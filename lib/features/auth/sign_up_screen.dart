@@ -18,7 +18,7 @@ class SignUpScreen extends StatefulWidget {
   State<SignUpScreen> createState() => _SignUpScreenState();
 }
 
-class _SignUpScreenState extends State<SignUpScreen> {
+class _SignUpScreenState extends State<SignUpScreen> with SlowRequestHint {
   // Same limits as the backend (password is also capped at 72 bytes there).
   static const _minPassword = 12;
   static const _maxPassword = 72;
@@ -67,6 +67,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     final session = SessionScope.of(context);
     final navigator = Navigator.of(context);
     setState(() => _loading = true);
+    startSlowTimer();
 
     try {
       await session.register(_email.text, _password.text, _code.text);
@@ -85,6 +86,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return;
     }
 
+    stopSlowTimer();
     if (!mounted) return;
     // Nothing secret needs to stay in the form once the account exists.
     _password.clear();
@@ -95,6 +97,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   void _fail(ApiException e) {
     if (!mounted) return;
+    stopSlowTimer();
     // Field errors show under their fields; anything else goes in the banner.
     final elsewhere = e.fieldErrors.entries
         .where((entry) => !_fieldsShown.contains(entry.key))
@@ -309,6 +312,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 onPressed: _submit,
               ),
             ),
+            if (_loading && slowRequest) ...[
+              const SizedBox(height: AppSpacing.md),
+              const WakingServerHint(),
+            ],
             const SizedBox(height: AppSpacing.md),
             FadeSlideIn(
               delay: step * 7,

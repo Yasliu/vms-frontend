@@ -42,6 +42,20 @@ class SessionController extends ChangeNotifier {
     return session.accessToken;
   }
 
+  /// Starts a sleeping server in the background. Safe to call at any time.
+  Future<void> wakeServer() async {
+    // Opening the login screen can build it more than once; one nudge is enough.
+    final last = _lastWake;
+    final now = DateTime.now();
+    if (last != null && now.difference(last) < const Duration(seconds: 30)) {
+      return;
+    }
+    _lastWake = now;
+    await _auth.wakeServer();
+  }
+
+  DateTime? _lastWake;
+
   /// Throws `ApiException` when the credentials are wrong or the server cannot
   /// be reached.
   Future<void> login(String email, String password) async =>

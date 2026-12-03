@@ -132,7 +132,7 @@ void main() {
 
       expect(find.text('Enter your email address.'), findsOneWidget);
       expect(find.text('Enter your password.'), findsOneWidget);
-      expect(backend.requests, isEmpty);
+      expect(backend.callsAfterOpening, isEmpty);
     });
 
     testWidgets('tapping Sign in repeatedly sends one request', (tester) async {

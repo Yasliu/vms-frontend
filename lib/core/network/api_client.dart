@@ -34,14 +34,33 @@ class ApiClient {
   /// revoked), so the app can end the session.
   final void Function()? onUnauthorized;
 
-  Future<Object?> get(String path, {Map<String, String>? query}) =>
-      _send('GET', path, query: query);
+  Future<Object?> get(
+    String path, {
+    Map<String, String>? query,
+    bool authenticated = true,
+    Duration? timeout,
+  }) => _send(
+    'GET',
+    path,
+    query: query,
+    authenticated: authenticated,
+    timeout: timeout,
+  );
 
   Future<Object?> post(
     String path,
     Object? body, {
     bool authenticated = true,
-  }) => _send('POST', path, body: body, authenticated: authenticated);
+
+    /// Overrides the default timeout for this one call.
+    Duration? timeout,
+  }) => _send(
+    'POST',
+    path,
+    body: body,
+    authenticated: authenticated,
+    timeout: timeout,
+  );
 
   Future<Object?> put(String path, Object body) =>
       _send('PUT', path, body: body);
@@ -102,6 +121,7 @@ class ApiClient {
     Map<String, String>? query,
     Object? body,
     bool authenticated = true,
+    Duration? timeout,
   }) async {
     final request = http.Request(method, _uri(path, query))
       ..headers['Accept'] = 'application/json';
@@ -110,7 +130,7 @@ class ApiClient {
       request.body = jsonEncode(body);
     }
     return _decodeSuccess(
-      await _exchange(request, authenticated: authenticated),
+      await _exchange(request, authenticated: authenticated, timeout: timeout),
     );
   }
 

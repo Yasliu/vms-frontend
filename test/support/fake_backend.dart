@@ -18,6 +18,14 @@ class FakeBackend {
   bool down = false;
 
   final List<http.Request> requests = [];
+
+  /// Everything except the wake-up ping the login screen sends on opening.
+  Iterable<http.Request> get callsAfterOpening =>
+      requests.where((r) => r.url.path != '/actuator/health');
+
+  /// Wake-up pings received.
+  int get wakePings =>
+      requests.where((r) => r.url.path == '/actuator/health').length;
   final Set<String> registeredEmails = {validEmail};
 
   /// When true, sign-up answers "not available right now".
