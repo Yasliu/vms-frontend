@@ -63,7 +63,8 @@ flutter build web --dart-define-from-file=config/prod.json
 | `lib/models` | `Vehicle` and friends; `models/fleet` holds drivers, documents, maintenance, assignments, expiry items and the dashboard |
 | `lib/features/vehicles` | `VehicleController` (loading/ready/failed state), screens, widgets |
 | `lib/features/fleet` | The fleet screens, dialogs and controllers (see below) |
-| `lib/core/format`, `lib/core/widgets` | Date helpers; shared loading/empty/error views and status pills |
+| `lib/core/format`, `lib/core/widgets` | Date and file-size helpers; shared loading/empty/error views and status pills |
+| `lib/core/files` | `FileAccess`: choose, view and save files (browser implementation behind a stub, so tests never touch the browser) |
 
 Screens call controllers or repositories; they never see URLs, JSON or status codes.
 
@@ -72,14 +73,15 @@ Screens call controllers or repositories; they never see URLs, JSON or status co
 The sidebar (a drawer on phones, an icon rail on tablets) has: **Dashboard** (where the app opens), **Vehicles**, **Register vehicle**, **Drivers**, **Assignments**, **Maintenance**, **Documents** and **Expiries**.
 
 - **Dashboard:** fleet counts (total, available, in use, active drivers), a *Needs attention* block (expired and expiring documents and licences, overdue and in-progress maintenance), last-30-days work and cost, the most urgent expiries, the next scheduled jobs and vehicles by type. Cards open the matching list already filtered.
-- **Vehicles:** server-side search and filters; *Details* (or tapping a row) opens the vehicle page with its current driver, **Documents**, **Maintenance** and **Assignment history** tabs, and *Assign driver* / *End assignment*.
+- **Vehicles:** the list is searched, filtered (status, type, with or without a driver), sorted and paged (20 per page) **on the server**; the summary tiles and type list come from the dashboard. *Details* (or tapping a row) opens the vehicle page with its current driver, **Documents**, **Maintenance** and **Assignment history** tabs, and *Assign driver*, *Change driver* and *End assignment*.
 - **Drivers:** search by name, licence, phone or email; filter by status, licence state and whether they have a vehicle; add, edit, delete.
-- **Documents:** registration, insurance, road tax and so on, with issue and expiry dates shown as "Expires in 9 days" / "Expired 3 days ago"; filter by type and expiry state. Records only: **files are not uploaded**.
+- **Documents:** registration, insurance, tax token, fitness certificate and so on, with issue and expiry dates shown as "Expires in 9 days" / "Expired 3 days ago"; filter by type and expiry state. Each document can carry **one file (PDF, PNG or JPEG, up to 5 MB)**: choose it in the add/edit dialog, and use the eye and download icons in the list to view or save it. The app checks the type and size before uploading and the server checks the content again. If the document saves but the upload fails, the dialog stays open on the saved document so *Save changes* retries just the file.
 - **Maintenance:** schedule, start, complete or cancel work with cost and odometer; overdue jobs are flagged. Starting work puts the vehicle under maintenance on the server, and finishing it returns the vehicle to active, so the app re-reads the vehicle list after every change.
-- **Assignments:** assign only offers vehicles and drivers that can actually be assigned (active, no current assignment, valid licence). History is kept after an assignment ends.
+- **Assignments:** assign only offers vehicles and drivers that can actually be assigned (active, no current assignment, licence not expired). *Change driver* gives a driven vehicle a different driver in one step; history is kept for every change.
+- **Sorting:** every list has a *Sort by* control (for example vehicle number, company, expiry date, cost, driver name); the choice is sent to the server and survives changing filters.
 - **Expiries:** documents and licences together, most urgent first, with a look-ahead window.
 
-Lists are paged and filtered on the server (`PagedController`); search waits for a pause in typing, and a slow answer to an old search can never replace a newer one. Server rule failures (HTTP 422, for example "AB 12345 is currently driven by Rahim Uddin. End the assignment first.") are shown as the server wrote them; field errors are shown on the field (`data/fleet_error_mapper.dart`). Deleting a vehicle also removes its documents, maintenance and assignment history, and the confirmation says so.
+Lists are paged, filtered and sorted on the server (`PagedController`); search waits for a pause in typing, and a slow answer to an old search can never replace a newer one. Server rule failures (HTTP 422, for example "AB 12345 is currently driven by Rahim Uddin. End the assignment first.") are shown as the server wrote them; field errors are shown on the field (`data/fleet_error_mapper.dart`). Deleting a vehicle also removes its documents, maintenance and assignment history, and the confirmation says so.
 
 ## Authentication
 
@@ -127,12 +129,12 @@ List states are consistent: loading card, empty state, error card with *Try agai
 
 All of these need the bearer token. Fleet endpoints, rules and statuses are documented in the backend's `docs/FLEET_API.md`: `/api/v1/drivers`, `/documents`, `/maintenance`, `/assignments` (`POST /{id}/end`), `GET /api/v1/dashboard` and `GET /api/v1/expiries`.
 
-`/api/v1/vehicles` — `GET` (paged, the app reads every page), `POST`, `PUT /{id}`, `DELETE /{id}`. Fields: `id`, `vehicleNumber`, `company`, `type`, `brand`, `model`, `status` (`ACTIVE`, `INACTIVE`, `UNDER_MAINTENANCE`). Errors are `application/problem+json`; a duplicate vehicle number (409) is shown on the vehicle-number field.
+`/api/v1/vehicles` — `GET` (paged, searched, filtered and sorted by the server; pickers read every page), `POST`, `PUT /{id}`, `DELETE /{id}`. Document files: `POST|GET|DELETE /api/v1/documents/{id}/file`; driver change: `POST /api/v1/assignments/change`. Fields: `id`, `vehicleNumber`, `company`, `type`, `brand`, `model`, `status` (`ACTIVE`, `INACTIVE`, `UNDER_MAINTENANCE`). Errors are `application/problem+json`; a duplicate vehicle number (409) is shown on the vehicle-number field.
 
-The vehicle list loads all vehicles (100 per request) and filters/searches in the app; the fleet lists use the API's own `q`, filter, `page` and `size` parameters.
+Every list uses the API's own `q`, filter, `sort`, `page` and `size` parameters. Only the vehicle pickers in dialogs read every vehicle.
 
 ## Not done yet
 
-- Uploading the files behind vehicle documents (the backend stores metadata and expiry dates only).
+- Previewing a PDF inside the app (View opens it in a new browser tab).
 - Staying signed in across reloads (would need a refresh-token flow with an HttpOnly cookie on the backend).
 - Roles in the UI: the token carries a `roles` claim, but every signed-in user is currently an admin.
